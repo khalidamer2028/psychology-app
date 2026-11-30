@@ -334,6 +334,11 @@ const DEFAULT_FALLBACK_ADMIN_PASS = 'khalid@1968';
 /* ⬇️ الرابط المعتمد الخاص بك ⬇️ */
 const HARDCODED_API = 'https://script.google.com/macros/s/AKfycbyqBddeTrXsuWX2wZm4JwRAG0jyQaCaUy1LdouLM8zwXZ5Gl-VRexDUKWusW3VKJPdc/exec'; 
 
+// مسح أي رابط قديم مخزن في المتصفح لضمان الاتصال بالرابط الجديد دائماً
+if (localStorage.getItem(LS_API) && localStorage.getItem(LS_API) !== HARDCODED_API) {
+  localStorage.removeItem(LS_API);
+}
+
 let currentUser = JSON.parse(localStorage.getItem(LS_USER) || 'null');
 let tempUserForSetup = null;
 let guideCasesGlobal = [];
