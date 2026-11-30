@@ -1002,41 +1002,47 @@ function printSingleClientReport(caseId) {
     </tr>`;
   }).join('');
 
+  // قسم توثيق المرفقات في التقرير (قائمة منسقة بالروابط المباشرة بدون iframes لمنع خطأ 500 وتعليق الطباعة)
   let attachmentsSectionHtml = '';
+  let allAttaches = [];
   clientSessions.forEach((s, idx) => {
-    if (s.attachments && s.attachments.length > 0) {
-      attachmentsSectionHtml += `
-        <div style="page-break-before: always; margin-top:25px;">
-          <div class="print-header">
-            <h1>🧠 وحدة الدعم النفسي بالغربية</h1>
-            <p><b>مرفقات ووثائق الجلسة (${idx + 1}) — للمستفيد: ${clientName} (كود: ${caseId})</b></p>
-            <p>التاريخ: ${formatDisplayDate(s.date)} | الخدمة: ${s.service}</p>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:20px; align-items:center; margin-top:15px;">
-            ${s.attachments.map((a, aIdx) => {
-              const fileId = extractDriveId(a.data);
-              const preview = fileId ? `https://drive.google.com/file/d/${fileId}/preview` : a.data;
-              const view = fileId ? `https://drive.google.com/file/d/${fileId}/view` : a.data;
-              return `
-                <div style="text-align:center; width:100%; border:1px solid #d5dbdb; border-radius:8px; padding:12px; background:#fdfefe; margin-bottom:15px;">
-                  <p style="font-weight:bold; margin-bottom:8px; color:var(--p); font-size:16px;">📄 ${a.name || 'مرفق الجلسة ' + (aIdx + 1)}</p>
-                  ${fileId ? `<iframe src="${preview}" style="width:100%; height:750px; border:1px solid #ccd1d1; border-radius:6px; background:#fff;"></iframe>` : `<img src="${a.data}" style="max-width:95%; max-height:750px; border-radius:6px;" alt="مرفق">`}
-                  <div style="margin-top:10px;">
-                    <a href="${view}" target="_blank" style="display:inline-block; background:var(--p); color:#fff; padding:6px 14px; border-radius:6px; text-decoration:none; font-weight:bold; font-size:13px;">🔗 فتح المرفق بكامل صفحاته في صفحة مستقلة</a>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
-    }
+    (s.attachments || []).forEach((a, aIdx) => {
+      const fileId = extractDriveId(a.data);
+      const view = fileId ? `https://drive.google.com/file/d/${fileId}/view` : a.data;
+      allAttaches.push(`
+        <tr style="background:#fff;">
+          <td>جلسة (${idx + 1})</td>
+          <td>${formatDisplayDate(s.date)}</td>
+          <td>${a.name || 'مستند الجلسة ' + (aIdx + 1)}</td>
+          <td><a href="${view}" target="_blank" style="color:#1e6f5c; font-weight:bold; text-decoration:none;">📄 فتح المستند بالكامل</a></td>
+        </tr>
+      `);
+    });
   });
+
+  if (allAttaches.length > 0) {
+    attachmentsSectionHtml = `
+      <h3 style="margin-top:20px; margin-bottom:8px; color:#1e6f5c;">سجل وثائق ومرفقات الحالة:</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>الجلسة</th>
+            <th>التاريخ</th>
+            <th>اسم الملف / الوثيقة</th>
+            <th>رابط المستند الرسمي</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${allAttaches.join('')}
+        </tbody>
+      </table>
+    `;
+  }
 
   const content = `
     <div class="print-header">
       <h1>🧠 وحدة الدعم النفسي بالغربية</h1>
-      <p><b>تقرير ملف حالة المستفيد وسجل الزيارات</b></p>
+      <p><b>تقرير ملف حالة المستفيد وسجل الزيارات الرسمية</b></p>
     </div>
     
     <div class="client-info-box">
@@ -1044,10 +1050,11 @@ function printSingleClientReport(caseId) {
       <b>كود الملف:</b> ${caseId} <br>
       <b>الغرفة / المركز:</b> ${room} <br>
       <b>الأخصائي المسؤول:</b> ${guideName} <br>
-      <b>إجمالي الجلسات المنفذة:</b> ${clientSessions.length} جلسة
+      <b>إجمالي الجلسات المنفذة:</b> ${clientSessions.length} جلسة <br>
+      <b>تاريخ استخراج التقرير:</b> ${formatDisplayDate(new Date())}
     </div>
     
-    <h3 style="margin-bottom:8px;">سجل الزيارات والجلسات المنفذة:</h3>
+    <h3 style="margin-bottom:8px; color:#1e6f5c;">سجل الزيارات والجلسات المنفذة:</h3>
     <table>
       <thead>
         <tr>
