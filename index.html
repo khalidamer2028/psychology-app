@@ -458,21 +458,21 @@ function openAttachmentModal(rawUrl, title) {
   const modalTitle = document.getElementById('modalTitle');
   const directLink = document.getElementById('modalDirectLink');
   
-  modalTitle.textContent = title || '📎 معاينة المرفق';
+  modalTitle.textContent = title || '👁️ مشاهدة المرفق';
   
   const fileId = extractDriveId(rawUrl);
   const previewUrl = fileId ? `https://drive.google.com/file/d/${fileId}/preview` : rawUrl;
-  const directDownloadUrl = fileId ? `https://drive.google.com/uc?export=view&id=${fileId}` : rawUrl;
   const thumbUrl = fileId ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200` : rawUrl;
   
-  directLink.href = directDownloadUrl;
+  // الرابط يفتح فقط للمعاينة في صفحة مستقلة دون تنزيل إجباري
+  directLink.href = previewUrl;
   
   modalBody.innerHTML = `
     <div style="text-align:center; padding:10px; width:100%;">
-      <div id="modalLoading" style="color:var(--p); font-size:14px; margin-bottom:10px;">⏳ جاري جلب المرفق...</div>
-      <img src="${thumbUrl}" alt="مرفق" style="max-width:100%; max-height:70vh; object-fit:contain; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,0.15);" 
+      <div id="modalLoading" style="color:var(--p); font-size:15px; margin-bottom:12px; font-weight:bold;">⏳ جاري عرض المرفق للمشاهدة...</div>
+      <img src="${thumbUrl}" alt="مرفق" style="max-width:100%; max-height:72vh; object-fit:contain; border-radius:8px; box-shadow:0 3px 12px rgba(0,0,0,0.15);" 
            onload="document.getElementById('modalLoading').style.display='none'" 
-           onerror="handleModalImgFallback('${previewUrl}', '${directDownloadUrl}')">
+           onerror="handleModalImgFallback('${previewUrl}')">
     </div>
   `;
   
@@ -480,19 +480,14 @@ function openAttachmentModal(rawUrl, title) {
   pushHistoryState({ type: 'modal', name: 'attachment' });
 }
 
-function handleModalImgFallback(previewUrl, downloadUrl) {
+function handleModalImgFallback(previewUrl) {
   const loading = document.getElementById('modalLoading');
   if (loading) loading.style.display = 'none';
   const modalBody = document.getElementById('modalBody');
   modalBody.innerHTML = `
-    <div style="text-align:center; padding:15px; width:100%;">
-      <p style="margin-bottom:12px; font-weight:500; font-size:15px;">📄 مستند / PDF أو تعذر العرض المباشر:</p>
-      <iframe src="${previewUrl}" style="width:100%; height:60vh; border:1px solid #ccd1d1; border-radius:8px; background:#fff;"></iframe>
-      <div style="margin-top:12px;">
-        <a href="${downloadUrl}" target="_blank" style="display:inline-block; background:var(--p); color:#fff; padding:10px 18px; border-radius:8px; text-decoration:none; font-weight:bold; font-size:14px;">
-          📥 فتح أو تحميل الملف مباشرة
-        </a>
-      </div>
+    <div style="text-align:center; padding:10px; width:100%;">
+      <p style="margin-bottom:10px; font-weight:bold; font-size:15px; color:#2c3e50;">📄 عارض المستندات وملفات PDF:</p>
+      <iframe src="${previewUrl}" style="width:100%; height:65vh; border:1px solid #ccd1d1; border-radius:8px; background:#fff;" allow="autoplay"></iframe>
     </div>
   `;
 }
@@ -1152,7 +1147,7 @@ function renderAdminCases() {
         ? attaches.map((a, i) => {
             let safeUrl = (a.data || '').replace(/'/g, "\\'");
             let safeName = (a.name || ('مرفق ' + (i+1))).replace(/'/g, "\\'");
-            return `<a href="javascript:void(0)" onclick="openAttachmentModal('${safeUrl}', '${safeName}')" class="attach-link">📎 مرفق ${attaches.length > 1 ? (i+1) : ''}</a>`;
+            return `<a href="javascript:void(0)" onclick="openAttachmentModal('${safeUrl}', '${safeName}')" class="attach-link">👁️ مشاهدة ${attaches.length > 1 ? (i+1) : ''}</a>`;
           }).join(' ')
         : `<span class="no-attach-btn">بدون مرفق</span>`;
 
@@ -1396,14 +1391,22 @@ async function addCase() {
     });
     const data = await res.json();
     if (data.ok) {
-      status.className = 'status ok'; status.textContent = editMode ? '✅ تم تحديث بيانات الجلسة بنجاح' : '✅ تم حفظ الجلسة بنجاح';
+      const msgText = editMode ? '✅ تم تحديث بيانات الجلسة بنجاح!' : '✅ تم حفظ الجلسة بنجاح!';
+      status.className = 'status ok'; 
+      status.innerHTML = `<b style="font-size:18px;">${msgText}</b>`;
+      status.classList.remove('hidden');
+      
       codeDisplay.innerHTML = `كود الملف: <br><span style="font-size:24px; font-weight:bold;">${data.caseCode}</span>`; 
       codeDisplay.classList.remove('hidden');
+      
+      // إشعار تنبيه واضح وفوري للمستخدم
+      alert(`${msgText}\nكود الملف: ${data.caseCode}`);
       
       cancelEdit();
       if (!document.getElementById('myCasesCard').classList.contains('hidden')) showMyCases();
     } else { 
       status.className = 'status err'; status.textContent = '❌ ' + data.error; 
+      alert('❌ حدث خطأ: ' + (data.error || 'تعذر الحفظ'));
     }
   } catch (err) { 
     status.className = 'status err'; status.textContent = '❌ تعذر إرسال البيانات للخادم'; 
@@ -1417,6 +1420,10 @@ function showMyCases(fromHistory) {
   const card = document.getElementById('myCasesCard'); 
   const list = document.getElementById('myCasesList');
   card.classList.remove('hidden'); 
+  
+  // تمرير تلقائي وسلس إلى قسم الجلسات حتى يشعر المستخدم فوراً بالانتقال
+  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  
   if (!fromHistory) pushHistoryState({ type: 'panel', name: 'myCases' });
   if (fromHistory && guideCasesGlobal.length > 0 && !list.innerHTML.includes('جاري تحميل')) {
     return;
@@ -1455,7 +1462,7 @@ function showMyCases(fromHistory) {
             ? attaches.map((a, i) => {
                 let safeUrl = (a.data || '').replace(/'/g, "\\'");
                 let safeName = (a.name || ('مرفق ' + (i+1))).replace(/'/g, "\\'");
-                return `<a href="javascript:void(0)" onclick="openAttachmentModal('${safeUrl}', '${safeName}')" class="attach-link">📎 مرفق ${attaches.length > 1 ? (i+1) : ''}</a>`;
+                return `<a href="javascript:void(0)" onclick="openAttachmentModal('${safeUrl}', '${safeName}')" class="attach-link">👁️ مشاهدة ${attaches.length > 1 ? (i+1) : ''}</a>`;
               }).join(' ')
             : `<span class="no-attach-btn">بدون مرفق</span>`;
 
@@ -1517,7 +1524,7 @@ window.onload = () => {
 <div id="attachmentModal" class="modal-overlay hidden" onclick="if(event.target === this) closeAttachmentModal()">
   <div class="modal-content">
     <div class="modal-header">
-      <h3 id="modalTitle" style="margin:0; font-size:17px; color:var(--p); border:none; padding:0;">📎 معاينة المرفق</h3>
+      <h3 id="modalTitle" style="margin:0; font-size:17px; color:var(--p); border:none; padding:0;">👁️ مشاهدة المرفق</h3>
       <button type="button" class="close-modal-btn" onclick="closeAttachmentModal()">✖</button>
     </div>
     <div class="modal-body" id="modalBody">
