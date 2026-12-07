@@ -8,6 +8,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
   :root { --p: #1e6f5c; --pd: #145043; --bg: #f4f7f6; --t: #2c3e50; --c: #fff; --d: #e74c3c; --i: #3498db; --s: #27ae60; }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Tajawal', sans-serif; }
@@ -149,6 +151,10 @@
     #myCasesCard > div:first-child h3 { text-align: center; }
     #myCasesCard > div:first-child button { width: 100% !important; }
   }
+
+  #loginWelcomeToast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 50%; transform: translate(50%, -18px); z-index: 10000; max-width: calc(100vw - 32px); padding: 14px 22px; border-radius: 14px; color: #fff; background: #176b55; box-shadow: 0 8px 28px rgba(0,0,0,.22); font-weight: 700; font-size: 17px; text-align: center; opacity: 0; visibility: hidden; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
+  #loginWelcomeToast.is-visible { opacity: 1; visibility: visible; transform: translate(50%, 0); }
+
 </style>
 </head>
 <body>
@@ -232,8 +238,11 @@
     </select>
     <label>التاريخ</label><input type="date" id="date">
     
-    <label id="filesLabel">المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حد أقصى 50MB)</span></label>
+    <label id="filesLabel">المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حتى 100MB لكل ملف)</span></label>
     <input type="file" id="files" accept="image/*,application/pdf" multiple>
+    <button type="button" class="secondary" onclick="capturePhoto()">📷 تصوير صورة (<span id="capturedPhotoCount">0</span>/5)</button>
+    <input type="file" id="cameraCapture" accept="image/*" capture="environment" class="hidden" onchange="handleCameraCapture(event)">
+    <div id="cameraCaptureStatus" class="status info hidden" aria-live="polite"></div>
     
     <button onclick="addCase()" id="saveCaseBtn">💾 حفظ</button>
     <button onclick="cancelEdit()" id="cancelEditBtn" class="secondary hidden" style="margin-top:10px;">❌ إلغاء وتفريغ النموذج</button>
@@ -333,7 +342,7 @@ const LS_API = 'psy_api_v3';
 const DEFAULT_FALLBACK_ADMIN_PASS = 'khalid@1968';
 
 /* ⬇️ الرابط المعتمد الخاص بك ⬇️ */
-const HARDCODED_API = 'https://script.google.com/macros/s/AKfycbyqBddeTrXsuWX2wZm4JwRAG0jyQaCaUy1LdouLM8zwXZ5Gl-VRexDUKWusW3VKJPdc/exec'; 
+const HARDCODED_API = 'https://script.google.com/macros/s/AKfycbwmiiTD-lz8vKWCGUKKr8HfLpv_SIjoQzAQdKFTh14ZRcg9BC8aPQMb_1FY_-OS1xIs/exec'; 
 
 // مسح أي رابط قديم مخزن في المتصفح لضمان الاتصال بالرابط الجديد دائماً
 if (localStorage.getItem(LS_API) && localStorage.getItem(LS_API) !== HARDCODED_API) {
@@ -343,6 +352,7 @@ if (localStorage.getItem(LS_API) && localStorage.getItem(LS_API) !== HARDCODED_A
 let currentUser = JSON.parse(localStorage.getItem(LS_USER) || 'null');
 let tempUserForSetup = null;
 let guideCasesGlobal = [];
+let capturedPhotos = [];
 let adminData = { cases: [], guides: [] };
 let adminAuthPassword = sessionStorage.getItem('psy_admin_token') || '';
 
@@ -391,8 +401,7 @@ function initAppHistory() {
 
     if (modalOpen) {
       modal.classList.add('hidden');
-      const mb = document.getElementById('modalBody');
-      if (mb) mb.innerHTML = '';
+      clearAttachmentPreview();
     }
     if (casesOpen) casesCard.classList.add('hidden');
 
@@ -453,36 +462,123 @@ function getDrivePreviewUrl(url) {
   return url;
 }
 
-function openAttachmentModal(rawUrl, title) {
+let activeAttachmentPreviewToken = 0;
+let activeAttachmentObjectUrl = '';
+let activeAttachmentRenderTask = null;
+
+function clearAttachmentPreview() {
+  activeAttachmentPreviewToken++;
+  if (activeAttachmentRenderTask) {
+    try { activeAttachmentRenderTask.cancel(); } catch (e) {}
+    activeAttachmentRenderTask = null;
+  }
+  if (activeAttachmentObjectUrl) {
+    URL.revokeObjectURL(activeAttachmentObjectUrl);
+    activeAttachmentObjectUrl = '';
+  }
+  const body = document.getElementById('modalBody');
+  if (body) body.replaceChildren();
+}
+
+async function renderAttachmentPdfPreview(file, host, token) {
+  if (!window.pdfjsLib) throw new Error('عارض PDF غير متاح في هذا الجهاز.');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await window.pdfjsLib.getDocument({ data: file.bytes }).promise;
+  if (token !== activeAttachmentPreviewToken) return;
+
+  let pageNumber = 1;
+  const toolbar = document.createElement('div');
+  toolbar.style.cssText = 'display:flex; align-items:center; justify-content:center; gap:12px; width:100%; margin-bottom:10px;';
+  const previous = document.createElement('button');
+  previous.type = 'button';
+  previous.className = 'secondary small';
+  previous.textContent = 'السابق';
+  const pageLabel = document.createElement('span');
+  pageLabel.style.cssText = 'font-weight:bold; color:#2c3e50;';
+  const next = document.createElement('button');
+  next.type = 'button';
+  next.className = 'secondary small';
+  next.textContent = 'التالي';
+  toolbar.append(previous, pageLabel, next);
+
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'display:block; max-width:100%; height:auto; margin:0 auto; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.15);';
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = 'width:100%; height:100%; overflow:auto; text-align:center;';
+  wrapper.appendChild(toolbar);
+  wrapper.appendChild(canvas);
+  host.replaceChildren(wrapper);
+
+  async function renderPage() {
+    if (token !== activeAttachmentPreviewToken) return;
+    if (activeAttachmentRenderTask) {
+      try { activeAttachmentRenderTask.cancel(); } catch (e) {}
+      activeAttachmentRenderTask = null;
+    }
+    const page = await pdf.getPage(pageNumber);
+    if (token !== activeAttachmentPreviewToken) return;
+    const baseViewport = page.getViewport({ scale: 1 });
+    const availableWidth = Math.max(260, Math.min(host.clientWidth - 36, 900));
+    const scale = Math.min(1.5, availableWidth / baseViewport.width);
+    const viewport = page.getViewport({ scale });
+    const context = canvas.getContext('2d');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    canvas.style.width = `${Math.floor(viewport.width)}px`;
+    canvas.style.height = `${Math.floor(viewport.height)}px`;
+    pageLabel.textContent = `صفحة ${pageNumber} من ${pdf.numPages}`;
+    previous.disabled = pageNumber <= 1;
+    next.disabled = pageNumber >= pdf.numPages;
+    activeAttachmentRenderTask = page.render({ canvasContext: context, viewport });
+    try { await activeAttachmentRenderTask.promise; } finally { activeAttachmentRenderTask = null; }
+  }
+
+  previous.onclick = async () => { if (pageNumber > 1) { pageNumber--; await renderPage(); } };
+  next.onclick = async () => { if (pageNumber < pdf.numPages) { pageNumber++; await renderPage(); } };
+  await renderPage();
+}
+
+async function openAttachmentModal(rawUrl, title, caseId, nationalId) {
   const modal = document.getElementById('attachmentModal');
   const modalBody = document.getElementById('modalBody');
   const modalTitle = document.getElementById('modalTitle');
-  const directLink = document.getElementById('modalDirectLink');
-  
-  modalTitle.textContent = title || '📎 عرض المرفق';
-  
+  const driveLink = document.getElementById('modalDirectLink');
   const fileId = extractDriveId(rawUrl);
-  const previewUrl = fileId ? `https://drive.google.com/file/d/${fileId}/preview` : rawUrl;
-  
-  directLink.href = previewUrl;
-  
-  if (fileId) {
-    modalBody.innerHTML = `
-      <div style="width:100%; height:100%; display:flex; flex-direction:column; align-items:center;">
-        <div id="modalLoading" style="color:var(--p); font-size:14px; margin-bottom:8px; font-weight:bold;">⏳ جاري تجهيز المستند...</div>
-        <iframe src="${previewUrl}" style="width:100%; height:75vh; border:1px solid #ccd1d1; border-radius:8px; background:#fff;" onload="document.getElementById('modalLoading').style.display='none'"></iframe>
-      </div>
-    `;
-  } else {
-    modalBody.innerHTML = `
-      <div style="text-align:center; padding:10px; width:100%;">
-        <img src="${rawUrl}" alt="مرفق" style="max-width:100%; max-height:72vh; object-fit:contain; border-radius:8px;">
-      </div>
-    `;
-  }
-  
+  clearAttachmentPreview();
+  const token = activeAttachmentPreviewToken;
+
+  modalTitle.textContent = title || '📎 عرض المرفق';
+  driveLink.href = fileId ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view` : rawUrl;
+  driveLink.target = '_blank';
+  driveLink.rel = 'noopener';
+  driveLink.textContent = '🌐 فتح في Google Drive';
+  modalBody.textContent = '⏳ جاري تحميل المعاينة...';
   modal.classList.remove('hidden');
   pushHistoryState({ type: 'modal', name: 'attachment' });
+
+  try {
+    if (!fileId || !caseId || !nationalId) throw new Error('بيانات ربط المرفق بالحالة غير متاحة.');
+    const file = await fetchAttachmentBytes(caseId, rawUrl, null, nationalId);
+    if (token !== activeAttachmentPreviewToken) return;
+    const mime = String(file.mimeType || '').toLowerCase().split(';')[0].trim();
+
+    if (mime.startsWith('image/')) {
+      activeAttachmentObjectUrl = URL.createObjectURL(new Blob([file.bytes], { type: mime }));
+      const image = document.createElement('img');
+      image.src = activeAttachmentObjectUrl;
+      image.alt = title || 'مرفق';
+      image.style.cssText = 'max-width:100%; max-height:78vh; object-fit:contain;';
+      modalBody.replaceChildren(image);
+    } else if (mime === 'application/pdf' || /\.pdf$/i.test(file.fileName)) {
+      await renderAttachmentPdfPreview(file, modalBody, token);
+    } else {
+      throw new Error('نوع الملف لا يدعم المعاينة داخل التطبيق.');
+    }
+  } catch (err) {
+    if (token === activeAttachmentPreviewToken) {
+      modalBody.textContent = `تعذر عرض المعاينة: ${err.message || 'خطأ غير معروف'}. يمكنك فتحها في Google Drive.`;
+    }
+  }
 }
 
 function closeAttachmentModal(fromPop) {
@@ -496,8 +592,7 @@ function closeAttachmentModal(fromPop) {
     }
   }
   modal.classList.add('hidden');
-  const modalBody = document.getElementById('modalBody');
-  if (modalBody) modalBody.innerHTML = '';
+  clearAttachmentPreview();
 }
 
 /* ================== دوال ضبط وتنسيق التاريخ ================== */
@@ -597,8 +692,18 @@ async function createPassword() {
   }
 }
 
+function showLoginWelcome(name) {
+  let toast = document.getElementById('loginWelcomeToast');
+  if (!toast) { toast = document.createElement('div'); toast.id = 'loginWelcomeToast'; toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite'); document.body.appendChild(toast); }
+  toast.textContent = `مرحبًا بك أ. ${name || ''}`;
+  toast.classList.add('is-visible');
+  clearTimeout(window.loginWelcomeTimer);
+  window.loginWelcomeTimer = setTimeout(() => toast.classList.remove('is-visible'), 10000);
+}
+
 function startUserSession() {
   showScreen('guideMode');
+  showLoginWelcome(currentUser && currentUser.name);
   document.getElementById('guideNameLabel').innerHTML = `${currentUser.room} — <b>${currentUser.name}</b>`;
   document.getElementById('guideInfoText').innerHTML = `<b>الغرفة:</b> ${currentUser.room}<br><b>الأخصائي:</b> ${currentUser.name}<br><b>الرقم القومي:</b> ${currentUser.nationalId}`;
   document.getElementById('guideSavedCard').classList.remove('hidden');
@@ -892,57 +997,168 @@ function printHtmlDesktop(title, htmlContent) {
   setTimeout(() => { win.print(); }, 400);
 }
 
-async function exportReportToPdfMobile(filename, htmlContent) {
-  const existingToast = document.getElementById('pdfDownloadToast');
-  if (existingToast) existingToast.remove();
-
-  const statusEl = document.createElement('div');
-  statusEl.id = 'pdfDownloadToast';
-  statusEl.style.cssText = 'position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1e6f5c; color:#fff; padding:15px; border-radius:12px; font-weight:bold; font-size:14px; box-shadow:0 6px 20px rgba(0,0,0,0.35); z-index:999999; display:flex; flex-direction:column; gap:12px; text-align:center; max-width:92vw; width:360px;';
-
-  statusEl.innerHTML = `
-    <div id="pdfToastStatus" style="font-size:14px;">⏳ جاري إنشاء ملف PDF وتنزيله على الهاتف...</div>
-    <div style="display:flex; gap:8px;">
-      <button id="pdfPrintFallbackBtn" type="button" style="flex:1; background:#fff; color:#1e6f5c; border:none; padding:10px; border-radius:8px; font-weight:bold; font-size:13px; cursor:pointer; margin:0;">
-        🖨️ فتح للطباعة العادية
-      </button>
-      <button type="button" onclick="document.getElementById('pdfDownloadToast').remove()" style="background:rgba(255,255,255,0.2); color:#fff; border:1px solid #fff; padding:10px 14px; border-radius:8px; cursor:pointer; margin:0;">
-        إغلاق
-      </button>
-    </div>
-  `;
-  document.body.appendChild(statusEl);
-
-  document.getElementById('pdfPrintFallbackBtn').onclick = () => {
-    printHtmlDesktop(filename, htmlContent);
+function getReportPdfOptions(filename) {
+  return {
+    margin: [10, 10, 10, 10],
+    filename: `${filename}.pdf`,
+    image: { type: 'jpeg', quality: 0.95 },
+    html2canvas: { scale: 1.25, useCORS: true, logging: false, scrollY: 0 },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+    pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.client-info-box', '.signature'] }
   };
+}
 
+async function createReportPdfBlob(filename, htmlContent) {
+  if (!window.html2pdf) throw new Error('مكتبة إنشاء PDF غير متاحة.');
+  const container = document.createElement('div');
+  container.style.cssText = 'direction:rtl; font-family:"Tajawal",sans-serif; padding:10px; color:#2c3e50; background:#fff; width:718px; position:fixed; left:-10000px; top:0;';
+  container.innerHTML = htmlContent;
+  document.body.appendChild(container);
   try {
-    const opt = {
-      margin:       [10, 10, 10, 10],
-      filename:     `${filename}.pdf`,
-      image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true, logging: false },
-      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    };
+    return await html2pdf().set(getReportPdfOptions(filename)).from(container).outputPdf('blob');
+  } finally {
+    container.remove();
+  }
+}
 
-    const container = document.createElement('div');
-    container.style.cssText = 'direction:rtl; font-family:"Tajawal", sans-serif; padding:10px; color:#2c3e50; background:#fff; width:100%;';
-    container.innerHTML = htmlContent;
+function downloadPdfBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename.toLowerCase().endsWith('.pdf') ? filename : `${filename}.pdf`;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 
-    if (window.html2pdf) {
-      await html2pdf().set(opt).from(container).save();
-      const statusText = document.getElementById('pdfToastStatus');
-      if (statusText) {
-        statusText.innerHTML = '✅ تم تنزيل ملف الـ PDF في جهازك بنجاح!';
-        setTimeout(() => { if (statusEl) statusEl.remove(); }, 3500);
-      }
-    } else {
-      printHtmlDesktop(filename, htmlContent);
+function createPdfStatusToast(message) {
+  const existing = document.getElementById('pdfDownloadToast');
+  if (existing) existing.remove();
+  const toast = document.createElement('div');
+  toast.id = 'pdfDownloadToast';
+  toast.style.cssText = 'position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1e6f5c; color:#fff; padding:15px; border-radius:12px; font-weight:bold; font-size:14px; box-shadow:0 6px 20px rgba(0,0,0,0.35); z-index:999999; text-align:center; max-width:92vw; width:360px;';
+  toast.setAttribute('role', 'status');
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  return toast;
+}
+
+function decodeBase64Bytes(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function fetchAttachmentBytes(caseId, fileUrl, onProgress, nationalIdOverride) {
+  const fileId = extractDriveId(fileUrl);
+  if (!fileId) throw new Error('تعذر قراءة معرّف أحد المرفقات.');
+  const apiUrl = localStorage.getItem(LS_API) || HARDCODED_API;
+  const chunkSize = 4 * 1024 * 1024;
+  let offset = 0;
+  let output = null;
+  let fileInfo = null;
+
+  do {
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'getAttachmentChunk',
+        caseId,
+        nationalId: nationalIdOverride || (currentUser && currentUser.nationalId),
+        fileId,
+        offset,
+        chunkSize
+      })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || 'تعذر جلب المرفق من Drive.');
+    if (!fileInfo) {
+      fileInfo = { fileName: data.fileName || 'مرفق', mimeType: data.mimeType || '' };
+      output = new Uint8Array(Number(data.fileSize) || 0);
+      if (!output.length) throw new Error('المرفق فارغ أو تعذر تحديد حجمه.');
     }
+    if (Number(data.offset) !== offset) throw new Error('وصل جزء غير متوقع من المرفق.');
+    const chunk = decodeBase64Bytes(data.chunkBase64 || '');
+    if (!chunk.length || offset + chunk.length > output.length) throw new Error('بيانات المرفق غير مكتملة.');
+    output.set(chunk, offset);
+    offset = Number(data.nextOffset);
+    if (onProgress) onProgress(offset, output.length, fileInfo.fileName);
+  } while (offset < output.length);
+
+  return { bytes: output, ...fileInfo };
+}
+
+async function appendAttachmentToPdf(pdfDoc, attachment) {
+  const mime = String(attachment.mimeType || '').toLowerCase().split(';')[0].trim();
+  if (mime === 'application/pdf' || attachment.fileName.toLowerCase().endsWith('.pdf')) {
+    const source = await PDFLib.PDFDocument.load(attachment.bytes);
+    const pages = await pdfDoc.copyPages(source, source.getPageIndices());
+    pages.forEach(page => pdfDoc.addPage(page));
+    return;
+  }
+
+  let image;
+  if (mime === 'image/png') image = await pdfDoc.embedPng(attachment.bytes);
+  else if (mime === 'image/jpeg' || mime === 'image/jpg' || /\.jpe?g$/i.test(attachment.fileName)) {
+    image = await pdfDoc.embedJpg(attachment.bytes);
+  } else {
+    throw new Error(`نوع المرفق غير مدعوم للدمج: ${attachment.fileName}`);
+  }
+
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const margin = 28;
+  const scale = Math.min((pageWidth - margin * 2) / image.width, (pageHeight - margin * 2) / image.height);
+  const width = image.width * scale;
+  const height = image.height * scale;
+  const page = pdfDoc.addPage([pageWidth, pageHeight]);
+  page.drawImage(image, { x: (pageWidth - width) / 2, y: (pageHeight - height) / 2, width, height });
+}
+
+async function exportReportToPdfMobile(filename, htmlContent) {
+  const toast = createPdfStatusToast('⏳ جاري إنشاء ملف PDF...');
+  try {
+    const blob = await createReportPdfBlob(filename, htmlContent);
+    downloadPdfBlob(blob, filename);
+    toast.textContent = '✅ تم تجهيز ملف PDF للتنزيل.';
+    setTimeout(() => { if (toast.isConnected) toast.remove(); }, 5000);
   } catch (err) {
-    const statusText = document.getElementById('pdfToastStatus');
-    if (statusText) statusText.innerHTML = '⚠️ تعذر الحفظ كملف تلقائي. يمكنك الضغط على "فتح للطباعة العادية":';
+    toast.textContent = `⚠️ تعذر إنشاء PDF: ${err.message || 'خطأ غير معروف'}`;
+  }
+}
+
+async function exportClientReportWithAttachments(filename, htmlContent, clientSessions) {
+  const toast = createPdfStatusToast('⏳ جاري تجهيز التقرير ومرفقاته...');
+  try {
+    if (!window.PDFLib) throw new Error('مكتبة دمج ملفات PDF غير متاحة.');
+    const reportBlob = await createReportPdfBlob(filename, htmlContent);
+    const mergedPdf = await PDFLib.PDFDocument.load(await reportBlob.arrayBuffer());
+    const attachments = [];
+    (clientSessions || []).forEach(session => {
+      (session.attachments || []).forEach(item => attachments.push({ caseId: session.id, item }));
+    });
+
+    for (let index = 0; index < attachments.length; index++) {
+      const entry = attachments[index];
+      toast.textContent = `⏳ جاري جلب المرفق ${index + 1} من ${attachments.length}...`;
+      const file = await fetchAttachmentBytes(entry.caseId, entry.item.data, (loaded, total) => {
+        const percent = Math.floor((loaded / total) * 100);
+        toast.textContent = `⏳ قراءة المرفق ${index + 1} من ${attachments.length} (${percent}٪)...`;
+      });
+      toast.textContent = `⏳ جاري إضافة ${file.fileName} إلى التقرير...`;
+      await appendAttachmentToPdf(mergedPdf, file);
+    }
+
+    const finalBytes = await mergedPdf.save({ useObjectStreams: false });
+    downloadPdfBlob(new Blob([finalBytes], { type: 'application/pdf' }), filename);
+    toast.textContent = `✅ تم تجهيز التقرير و${attachments.length} مرفق في ملف PDF واحد.`;
+    setTimeout(() => { if (toast.isConnected) toast.remove(); }, 6000);
+  } catch (err) {
+    toast.textContent = `⚠️ لم يكتمل دمج المرفقات: ${err.message || 'خطأ غير معروف'}`;
   }
 }
 
@@ -1075,11 +1291,7 @@ function printSingleClientReport(caseId) {
     </div>
   `;
   const title = `ملف_حالة_${clientName.replace(/\s+/g, '_')}`;
-  if (isMobileDevice()) {
-    exportReportToPdfMobile(title, content);
-  } else {
-    printHtmlDesktop(title, content);
-  }
+  exportClientReportWithAttachments(title, content, clientSessions);
 }
 
 function printMyCasesSummaryPDF() {
@@ -1155,7 +1367,9 @@ function renderAdminCases() {
         ? attaches.map((a, i) => {
             let safeUrl = (a.data || '').replace(/'/g, "\\'");
             let safeName = (a.name || ('مرفق ' + (i+1))).replace(/'/g, "\\'");
-            return `<a href="javascript:void(0)" onclick="openAttachmentModal('${safeUrl}', '${safeName}')" class="attach-link">📎 مرفق ${attaches.length > 1 ? (i+1) : ''}</a>`;
+            let safeCaseId = String(s.id || '').replace(/'/g, "\\'");
+            let safeNationalId = String(s.nationalId || '').replace(/'/g, "\\'");
+            return `<a href="javascript:void(0)" onclick="openAttachmentModal('${safeUrl}', '${safeName}', '${safeCaseId}', '${safeNationalId}')" class="attach-link">📎 مرفق ${attaches.length > 1 ? (i+1) : ''}</a>`;
           }).join(' ')
         : `<span class="no-attach-btn">بدون مرفق</span>`;
 
@@ -1243,9 +1457,10 @@ function addNewSessionForClient(caseId, clientName) {
   
   document.getElementById('service').value = '';
   document.getElementById('files').value = '';
+  clearCapturedPhotos();
   document.getElementById('date').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
   
-  document.getElementById('filesLabel').innerHTML = 'المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حد أقصى 50MB)</span>';
+  document.getElementById('filesLabel').innerHTML = 'المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حتى 100MB لكل ملف)</span>';
   document.getElementById('formTitle').innerHTML = `📝 إضافة جلسة للعميل: <br><span style="color:var(--p); font-size:16px;">${clientName} (كود الملف: ${caseId})</span>`;
   document.getElementById('saveCaseBtn').textContent = '💾 حفظ الجلسة الجديدة';
   document.getElementById('cancelEditBtn').classList.remove('hidden');
@@ -1290,6 +1505,7 @@ function editCase(caseId, rowIndex) {
   
   document.getElementById('filesLabel').innerHTML = 'المرفقات <span style="color:#7f8c8d; font-size:13px;">(اختياري - اتركه فارغاً للاحتفاظ بالمرفقات القديمة)</span>';
   document.getElementById('files').value = '';
+  clearCapturedPhotos();
   
   document.getElementById('formTitle').innerHTML = `✏️ تعديل بيانات الجلسة: <br><span style="color:var(--p); font-size:15px;">${s.clientName} (${formatDisplayDate(s.date)})</span>`;
   document.getElementById('saveCaseBtn').textContent = '🔄 تحديث الجلسة';
@@ -1304,6 +1520,53 @@ function editCase(caseId, rowIndex) {
   document.getElementById('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+const MAX_CAPTURED_PHOTOS = 5;
+
+function updateCameraCaptureStatus(message, kind = 'info') {
+  document.getElementById('capturedPhotoCount').textContent = String(capturedPhotos.length);
+  const status = document.getElementById('cameraCaptureStatus');
+  if (message) {
+    status.className = `status ${kind}`;
+    status.textContent = message;
+    status.classList.remove('hidden');
+  } else if (capturedPhotos.length) {
+    status.className = 'status info';
+    status.textContent = `تم التقاط ${capturedPhotos.length} من ${MAX_CAPTURED_PHOTOS} صور`;
+    status.classList.remove('hidden');
+  } else {
+    status.classList.add('hidden');
+    status.textContent = '';
+  }
+}
+
+function capturePhoto() {
+  if (capturedPhotos.length >= MAX_CAPTURED_PHOTOS) {
+    updateCameraCaptureStatus('وصلت للحد الأقصى: 5 صور بالكاميرا.', 'err');
+    return;
+  }
+  document.getElementById('cameraCapture').click();
+}
+
+function handleCameraCapture(event) {
+  const picked = Array.from(event.target.files || []);
+  const available = MAX_CAPTURED_PHOTOS - capturedPhotos.length;
+  const images = picked.filter(file => file.type.startsWith('image/'));
+  capturedPhotos.push(...images.slice(0, available));
+  if (images.length > available) {
+    updateCameraCaptureStatus('تم الاحتفاظ بأول 5 صور فقط.', 'err');
+  } else if (images.length) {
+    updateCameraCaptureStatus();
+  } else if (picked.length) {
+    updateCameraCaptureStatus('الرجاء اختيار صورة من الكاميرا.', 'err');
+  }
+  event.target.value = '';
+}
+
+function clearCapturedPhotos() {
+  capturedPhotos = [];
+  document.getElementById('cameraCapture').value = '';
+  updateCameraCaptureStatus();
+}
 function cancelEdit() {
   document.getElementById('formTitle').textContent = '📝 جلسة جديدة';
   document.getElementById('saveCaseBtn').textContent = '💾 حفظ';
@@ -1315,7 +1578,8 @@ function cancelEdit() {
   
   document.getElementById('service').value = '';
   document.getElementById('files').value = '';
-  document.getElementById('filesLabel').innerHTML = 'المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حد أقصى 50MB)</span>';
+  clearCapturedPhotos();
+  document.getElementById('filesLabel').innerHTML = 'المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حتى 100MB لكل ملف)</span>';
   document.getElementById('existingCaseId').value = '';
   document.getElementById('editRowIndex').value = '';
   document.getElementById('editMode').value = 'false';
@@ -1343,6 +1607,34 @@ function compressImage(file, maxWidth = 900, quality = 0.65) {
   });
 }
 
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
+function bytesToBase64(bytes) {
+  let binary = ''; const block = 0x8000;
+  for (let i = 0; i < bytes.length; i += block) binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + block, bytes.length)));
+  return btoa(binary);
+}
+async function postUploadAction(payload) {
+  const response = await fetch((localStorage.getItem(LS_API) || HARDCODED_API), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+  const result = await response.json();
+  if (!result.ok) throw new Error(result.error || 'تعذر رفع المرفق');
+  return result;
+}
+async function uploadAttachmentInChunks(file, index, count, status) {
+  const started = await postUploadAction({ action: 'startAttachmentUpload', name: file.name, mimeType: file.type || 'application/octet-stream', size: file.size });
+  let offset = 0;
+  while (offset < file.size) {
+    const start = offset, end = Math.min(offset + UPLOAD_CHUNK_BYTES, file.size);
+    const bytes = new Uint8Array(await file.slice(start, end).arrayBuffer());
+    const result = await postUploadAction({ action: 'uploadAttachmentChunk', uploadToken: started.uploadToken, start, end, total: file.size, chunkBase64: bytesToBase64(bytes) });
+    offset = result.done ? end : Number(result.nextOffset);
+    if (!Number.isFinite(offset) || offset <= start || offset > end) throw new Error('تعذر تأكيد موضع رفع الملف');
+    status.textContent = `⏳ رفع المرفق ${index + 1}/${count}: ${file.name} — ${Math.floor(offset * 100 / file.size)}٪`;
+    if (offset < file.size && result.done) throw new Error('اكتمل الرفع قبل إرسال جميع أجزاء الملف');
+    if (offset === file.size && !result.done) throw new Error('لم يؤكد Drive اكتمال الرفع');
+  }
+  return started.uploadToken;
+}
 async function addCase() {
   const clientName = document.getElementById('clientName').value.trim();
   const service = document.getElementById('service').value;
@@ -1358,68 +1650,51 @@ async function addCase() {
   }
   
   const fileInput = document.getElementById('files');
-  if (!editMode && (!fileInput.files || fileInput.files.length === 0)) { 
+  const files = [...Array.from(fileInput.files || []), ...capturedPhotos];
+  if (!editMode && files.length === 0) { 
     status.className = 'status err'; status.textContent = '⚠️ يرجى رفع مرفق الجلسة'; status.classList.remove('hidden'); return; 
   }
   
-  const btn = document.getElementById('saveCaseBtn'); 
+  const oversized = files.find(file => file.size > MAX_UPLOAD_BYTES);
+  if (oversized) { status.className = 'status err'; status.textContent = `❌ حجم الملف ${oversized.name} أكبر من 100MB`; status.classList.remove('hidden'); return; }
+  const invalid = files.find(file => !(file.type === 'application/pdf' || file.type.startsWith('image/')));
+  if (invalid) { status.className = 'status err'; status.textContent = `❌ نوع الملف غير مدعوم: ${invalid.name}`; status.classList.remove('hidden'); return; }
+  const btn = document.getElementById('saveCaseBtn');
   btn.disabled = true; btn.textContent = '⏳ جاري الحفظ...';
-  const files = Array.from(fileInput.files || []); 
-  const attachments = [];
-  
-  for (const file of files) {
-    if (file.type.startsWith('image/')) {
-      const compressed = await compressImage(file);
-      if (compressed) attachments.push({ name: file.name, type: 'image/jpeg', data: compressed });
-    } else {
-      const data = await new Promise(res => { 
-        const r = new FileReader(); 
-        r.onload = e => res(e.target.result); 
-        r.readAsDataURL(file); 
-      });
-      attachments.push({ name: file.name, type: file.type, data });
-    }
-  }
-  
-  status.className = 'status info'; status.textContent = '⏳ جاري إرسال البيانات...'; status.classList.remove('hidden');
-  codeDisplay.classList.add('hidden');
-  
-  const actionType = editMode ? 'updateCase' : 'addCase';
-  
+  const uploadTokens = [];
+  status.className = 'status info'; status.classList.remove('hidden'); codeDisplay.classList.add('hidden');
   try {
+    for (let i = 0; i < files.length; i++) {
+      let file = files[i];
+      if (file.type.startsWith('image/')) {
+        const compressedDataUrl = await compressImage(file);
+        if (!compressedDataUrl) throw new Error(`تعذر تجهيز الصورة ${file.name}`);
+        const imageBlob = await (await fetch(compressedDataUrl)).blob();
+        file = new File([imageBlob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+      }
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error(`حجم الملف ${file.name} أكبر من 100MB بعد التجهيز`);
+      uploadTokens.push(await uploadAttachmentInChunks(file, i, files.length, status));
+    }
+    status.textContent = '⏳ اكتمل رفع المرفقات، جاري حفظ بيانات الجلسة...';
+    const actionType = editMode ? 'updateCase' : 'addCase';
     const res = await fetch((localStorage.getItem(LS_API) || HARDCODED_API), {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ 
-        action: actionType, 
-        caseId: editMode ? existingCaseId : null,
-        rowIndex: editMode ? editRowIndex : null,
-        nationalId: currentUser.nationalId, guideName: currentUser.name, room: currentUser.room, 
-        clientName, service, date, attachments, existingCaseId 
-      })
+      body: JSON.stringify({ action: actionType, caseId: editMode ? existingCaseId : null,
+        rowIndex: editMode ? editRowIndex : null, nationalId: currentUser.nationalId,
+        guideName: currentUser.name, room: currentUser.room, clientName, service, date, uploadTokens, existingCaseId })
     });
     const data = await res.json();
     if (data.ok) {
       const msgText = editMode ? '✅ تم تحديث بيانات الجلسة بنجاح!' : '✅ تم حفظ الجلسة بنجاح!';
-      status.className = 'status ok'; 
-      status.innerHTML = `<b style="font-size:18px;">${msgText}</b>`;
-      status.classList.remove('hidden');
-      
-      codeDisplay.innerHTML = `كود الملف: <br><span style="font-size:24px; font-weight:bold;">${data.caseCode}</span>`; 
-      codeDisplay.classList.remove('hidden');
-      
-      alert(`${msgText}\nكود الملف: ${data.caseCode}`);
-      
-      cancelEdit();
+      status.className = 'status ok'; status.innerHTML = `<b style="font-size:18px;">${msgText}</b>`; status.classList.remove('hidden');
+      codeDisplay.innerHTML = `كود الملف: <br><span style="font-size:24px; font-weight:bold;">${data.caseCode}</span>`; codeDisplay.classList.remove('hidden');
+      alert(`${msgText}\nكود الملف: ${data.caseCode}`); cancelEdit();
       if (!document.getElementById('myCasesCard').classList.contains('hidden')) showMyCases();
-    } else { 
-      status.className = 'status err'; status.textContent = '❌ ' + data.error; 
-      alert('❌ حدث خطأ: ' + (data.error || 'تعذر الحفظ'));
-    }
-  } catch (err) { 
-    status.className = 'status err'; status.textContent = '❌ تعذر إرسال البيانات للخادم'; 
-  } finally { 
-    btn.disabled = false; 
-  }
+    } else { status.className = 'status err'; status.textContent = '❌ ' + data.error; alert('❌ حدث خطأ: ' + (data.error || 'تعذر الحفظ')); }
+  } catch (err) {
+    status.className = 'status err'; status.textContent = '❌ لم يكتمل الحفظ: ' + (err.message || 'تعذر إرسال البيانات للخادم');
+    alert('❌ لم يكتمل الحفظ: ' + (err.message || 'تعذر إرسال البيانات للخادم') + '\nلم يتم حفظ صف الجلسة ما لم تظهر رسالة نجاح.');
+  } finally { btn.disabled = false; }
 }
 
 /* ================== عرض جلسات الأخصائي المجمعة ================== */
@@ -1468,7 +1743,9 @@ function showMyCases(fromHistory) {
             ? attaches.map((a, i) => {
                 let safeUrl = (a.data || '').replace(/'/g, "\\'");
                 let safeName = (a.name || ('مرفق ' + (i+1))).replace(/'/g, "\\'");
-                return `<a href="javascript:void(0)" onclick="openAttachmentModal('${safeUrl}', '${safeName}')" class="attach-link">📎 مرفق ${attaches.length > 1 ? (i+1) : ''}</a>`;
+            let safeCaseId = String(s.id || '').replace(/'/g, "\\'");
+            let safeNationalId = String(s.nationalId || '').replace(/'/g, "\\'");
+                return `<a href="javascript:void(0)" onclick="openAttachmentModal('${safeUrl}', '${safeName}', '${safeCaseId}', '${safeNationalId}')" class="attach-link">📎 مرفق ${attaches.length > 1 ? (i+1) : ''}</a>`;
               }).join(' ')
             : `<span class="no-attach-btn">بدون مرفق</span>`;
 
@@ -1537,8 +1814,8 @@ window.onload = () => {
       <!-- محتوى المعاينة -->
     </div>
     <div class="modal-footer">
-      <a id="modalDirectLink" href="#" target="_blank" class="attach-link" style="text-decoration:none; height:36px;">
-        🌐 فتح في صفحة مستقلة
+      <a id="modalDirectLink" href="#" target="_blank" rel="noopener" class="attach-link" style="text-decoration:none; height:36px;">
+        🌐 فتح في Google Drive
       </a>
       <button type="button" class="secondary small-btn" onclick="closeAttachmentModal()">❌ إغلاق</button>
     </div>
