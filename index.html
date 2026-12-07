@@ -169,6 +169,16 @@
   .camera-thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .camera-thumb { position: relative; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; border: 1.5px solid #cfe0da; }
   .camera-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .picked-files { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .picked-file { display: flex; align-items: center; gap: 8px; background: #f7faf9; border: 1px solid #dbe7e3; border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+  .picked-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picked-file small { color: #7f8c8d; flex: 0 0 auto; }
+  .picked-file button {
+    width: 24px !important; height: 24px !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important;
+    border-radius: 50% !important; background: #e74c3c !important; color: #fff !important; font-size: 12px !important;
+    line-height: 1 !important; display: flex !important; align-items: center !important; justify-content: center !important;
+  }
+  .picked-notice { color: #c0392b; font-size: 12px; padding: 2px 4px; }
 
   @media (max-width: 650px) {
     .search-patient-bar { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -201,8 +211,13 @@
   #loginWelcomeToast .welcome-close { position: absolute; top: 12px; left: 12px; margin: 0; border: 0; border-radius: 50%; width: 32px; height: 32px; padding: 0; background: #f1f6f3; color: #45665a; font-size: 23px; line-height: 1; cursor: pointer; }
   #loginWelcomeToast .welcome-close:hover { background: #e1ece6; }
   #loginWelcomeToast .welcome-progress-track { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; height: 4px; margin: 4px -18px -22px; background: #e7f0eb; overflow: hidden; }
-  #loginWelcomeToast .welcome-progress { width: 100%; height: 100%; background: #548a68; transform-origin: right center; animation: welcomeProgress 10s linear forwards; }
-  @keyframes welcomeProgress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  #loginWelcomeToast .welcome-progress { width: 100%; height: 100%; background: #2e7d32; transform-origin: right center; animation: welcomeProgress 10s linear forwards; will-change: transform, background-color; }
+  @keyframes welcomeProgress {
+    0%   { transform: scaleX(1);    background-color: #2e7d32; }
+    50%  { transform: scaleX(0.5);  background-color: #f1c40f; }
+    75%  { transform: scaleX(0.25); background-color: #e67e22; }
+    100% { transform: scaleX(0);    background-color: #e74c3c; }
+  }
   #loginWelcomeToast.is-visible { opacity: 1; visibility: visible; transform: translate(50%, 0); }
   @media (max-width: 480px) {
     #loginWelcomeToast { padding: 16px 13px 19px; gap: 6px; border-radius: 16px; font-size: 15px; }
@@ -300,7 +315,9 @@
     <label>التاريخ</label><input type="date" id="date">
     
     <label id="filesLabel">📎 المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(ملف أو صورة من الجهاز — حتى 100MB لكل ملف)</span></label>
-    <input type="file" id="files" accept="image/*,application/pdf" multiple>
+    <input type="file" id="files" accept="image/*,application/pdf" multiple class="hidden" onchange="handleAttachmentInputChange(event)">
+    <button type="button" class="secondary" onclick="pickAttachmentFiles()">📎 اختيار ملفات أو صور من الجهاز</button>
+    <div id="pickedFilesList" class="picked-files hidden" aria-live="polite"></div>
     <button type="button" class="secondary" onclick="openCamera()">📷 التصوير بالكاميرا (<span id="capturedPhotoCount">0</span>/5)</button>
     <div id="capturedPhotosPreview" class="camera-thumbs hidden" aria-live="polite"></div>
     <input type="file" id="cameraCapture" accept="image/*" capture="environment" class="hidden" onchange="handleCameraCapture(event)">
@@ -419,6 +436,8 @@ let currentUser = JSON.parse(localStorage.getItem(LS_USER) || 'null');
 let tempUserForSetup = null;
 let guideCasesGlobal = [];
 let capturedPhotos = [];
+let pickedAttachmentFiles = [];
+let pickedFilesNotice = '';
 let adminData = { cases: [], guides: [] };
 let adminAuthPassword = sessionStorage.getItem('psy_admin_token') || '';
 
@@ -1694,7 +1713,7 @@ function addNewSessionForClient(caseId, clientName) {
   document.getElementById('editMode').value = 'false';
   
   document.getElementById('service').value = '';
-  document.getElementById('files').value = '';
+  clearPickedFiles();
   clearCapturedPhotos();
   document.getElementById('date').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
   
@@ -1742,7 +1761,7 @@ function editCase(caseId, rowIndex) {
   document.getElementById('editMode').value = 'true';
   
   document.getElementById('filesLabel').innerHTML = '📎 المرفقات <span style="color:#7f8c8d; font-size:13px;">(اختياري - اتركه فارغاً للاحتفاظ بالمرفقات القديمة)</span>';
-  document.getElementById('files').value = '';
+  clearPickedFiles();
   clearCapturedPhotos();
   
   document.getElementById('formTitle').innerHTML = `✏️ تعديل بيانات الجلسة: <br><span style="color:var(--p); font-size:15px;">${s.clientName} (${formatDisplayDate(s.date)})</span>`;
@@ -1989,7 +2008,89 @@ function clearCapturedPhotos() {
   renderCapturedPhotos();
 }
 
-/* وقف الكاميرا لما التطبيق يروح للخلفية، وإعادة تشغيلها لما يرجع */
+/* ===== اختيار المرفقات: مدير الملفات فقط من غير كاميرا ===== */
+function escapeHtmlText(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function formatFileSize(bytes) {
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+}
+
+function renderPickedFiles() {
+  const box = document.getElementById('pickedFilesList');
+  if (!box) return;
+  const items = pickedAttachmentFiles.map((file, i) =>
+    `<div class="picked-file">` +
+    `<span title="${escapeHtmlText(file.name)}">📄 ${escapeHtmlText(file.name)}</span>` +
+    `<small>${formatFileSize(file.size)}</small>` +
+    `<button type="button" title="حذف الملف" onclick="removePickedFile(${i})">✖</button>` +
+    `</div>`
+  ).join('');
+  box.innerHTML = items + (pickedFilesNotice ? `<div class="picked-notice">${escapeHtmlText(pickedFilesNotice)}</div>` : '');
+  box.classList.toggle('hidden', pickedAttachmentFiles.length === 0 && !pickedFilesNotice);
+}
+
+function removePickedFile(index) {
+  pickedAttachmentFiles.splice(index, 1);
+  renderPickedFiles();
+}
+
+function clearPickedFiles() {
+  pickedAttachmentFiles = [];
+  pickedFilesNotice = '';
+  const nativeInput = document.getElementById('files');
+  if (nativeInput) nativeInput.value = '';
+  renderPickedFiles();
+}
+
+/* لو المتصفح بيدعم File System Access API (كروم على أندرويد/الكمبيوتر)
+   بيفتح مدير الملفات فقط بدون خيار الكاميرا. غير كده نرجع للحقل العادي. */
+async function pickAttachmentFiles() {
+  const nativeInput = document.getElementById('files');
+  if (typeof window.showOpenFilePicker !== 'function') {
+    if (nativeInput) nativeInput.click();
+    return;
+  }
+  pickedFilesNotice = '';
+  try {
+    const handles = await window.showOpenFilePicker({
+      multiple: true,
+      excludeAcceptAllOption: true,
+      types: [{
+        description: 'ملفات PDF وصور',
+        accept: {
+          'application/pdf': ['.pdf'],
+          'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.heic', '.heif']
+        }
+      }]
+    });
+    let skipped = 0;
+    for (const handle of handles) {
+      const file = await handle.getFile();
+      if (file.size > MAX_UPLOAD_BYTES) { skipped++; continue; }
+      const duplicate = pickedAttachmentFiles.some(f => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified);
+      if (!duplicate) pickedAttachmentFiles.push(file);
+    }
+    if (skipped) pickedFilesNotice = `تم تجاهل ${skipped} ملف أكبر من 100MB.`;
+    renderPickedFiles();
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    if (nativeInput) nativeInput.click();
+  }
+}
+
+/* fallback: الحقل العادي (ممكن يعرض كاميرا أندرويد في المتصفحات القديمة) */
+function handleAttachmentInputChange(event) {
+  const picked = Array.from(event.target.files || []);
+  picked.forEach(file => pickedAttachmentFiles.push(file));
+  renderPickedFiles();
+  event.target.value = '';
+}
+
 document.addEventListener('visibilitychange', () => {
   const modal = document.getElementById('cameraModal');
   if (!modal || modal.classList.contains('hidden')) return;
@@ -2007,7 +2108,7 @@ function cancelEdit() {
   document.getElementById('clientName').style.backgroundColor = '#fff';
   
   document.getElementById('service').value = '';
-  document.getElementById('files').value = '';
+  clearPickedFiles();
   clearCapturedPhotos();
   document.getElementById('filesLabel').innerHTML = '📎 المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(ملف أو صورة من الجهاز — حتى 100MB لكل ملف)</span>';
   document.getElementById('existingCaseId').value = '';
@@ -2079,8 +2180,7 @@ async function addCase() {
     status.className = 'status err'; status.textContent = '❌ يرجى استكمال بيانات العميل والخدمة'; status.classList.remove('hidden'); return; 
   }
   
-  const fileInput = document.getElementById('files');
-  const files = [...Array.from(fileInput.files || []), ...capturedPhotos];
+  const files = [...pickedAttachmentFiles, ...capturedPhotos];
   if (!editMode && files.length === 0) { 
     status.className = 'status err'; status.textContent = '⚠️ يرجى رفع مرفق الجلسة'; status.classList.remove('hidden'); return; 
   }
