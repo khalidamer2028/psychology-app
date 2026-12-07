@@ -1069,7 +1069,13 @@ function getReportPdfOptions(filename) {
     margin: [10, 10, 10, 10],
     filename: `${filename}.pdf`,
     image: { type: 'jpeg', quality: 0.95 },
-    html2canvas: { scale: 1.25, useCORS: true, logging: false, scrollY: 0 },
+    html2canvas: {
+      scale: 1.25, useCORS: true, logging: false, scrollY: 0,
+      onclone: clonedDocument => {
+        const renderCover = clonedDocument.getElementById('pdfRenderCover');
+        if (renderCover) renderCover.remove();
+      }
+    },
     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
     pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.client-info-box', '.signature'] }
   };
@@ -1078,6 +1084,7 @@ function getReportPdfOptions(filename) {
 async function createReportPdfBlob(filename, htmlContent) {
   if (!window.html2pdf) throw new Error('مكتبة إنشاء PDF غير متاحة.');
   const renderCover = document.createElement('div');
+  renderCover.id = 'pdfRenderCover';
   renderCover.style.cssText = 'position:fixed; inset:0; z-index:1000001; display:flex; align-items:center; justify-content:center; background:#fff;';
   renderCover.innerHTML = '<div style="padding:18px 24px;border-radius:14px;background:#f4f8f6;color:#176b55;font:700 17px Tajawal,sans-serif;box-shadow:0 5px 24px rgba(0,0,0,.12)">⏳ جاري تجهيز ملف PDF...</div>';
   document.body.appendChild(renderCover);
