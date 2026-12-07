@@ -153,10 +153,27 @@
     #myCasesCard > div:first-child button { width: 100% !important; }
   }
 
-  #loginWelcomeToast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 50%; transform: translate(50%, -18px); z-index: 10000; width: min(560px, calc(100vw - 32px)); max-width: calc(100vw - 32px); box-sizing: border-box; padding: 14px 16px; border-radius: 14px; color: #fff; background: #176b55; box-shadow: 0 8px 28px rgba(0,0,0,.22); font-weight: 700; font-size: 16px; text-align: right; direction: rtl; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; opacity: 0; visibility: hidden; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
-  #loginWelcomeToast .welcome-message { min-width: 0; width: 100%; line-height: 1.7; overflow-wrap: break-word; }
-  #loginWelcomeToast .welcome-close { border: 0; padding: 0 4px; background: transparent; color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
+  #loginWelcomeToast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 50%; transform: translate(50%, -18px); z-index: 10000; width: min(500px, calc(100vw - 28px)); max-width: calc(100vw - 28px); box-sizing: border-box; padding: 20px 18px 22px; border: 1px solid #e4eee9; border-radius: 20px; color: #24463b; background: #fff; box-shadow: 0 14px 42px rgba(20, 70, 55, .18); font-weight: 500; font-size: 16px; text-align: center; direction: rtl; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; overflow: hidden; opacity: 0; visibility: hidden; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
+  #loginWelcomeToast .welcome-olive { grid-column: 1; grid-row: 1; width: 38px; height: 38px; color: #51866a; }
+  #loginWelcomeToast .welcome-message { grid-column: 2; grid-row: 1; min-width: 0; width: 100%; text-align: center; line-height: 1.65; overflow-wrap: break-word; }
+  #loginWelcomeToast .welcome-title { margin: 0 0 5px; color: #176b55; font-size: 19px; font-weight: 700; }
+  #loginWelcomeToast .welcome-name { margin: 0; font-size: 16px; font-weight: 700; }
+  #loginWelcomeToast .welcome-wish { margin: 2px 0 0; color: #547066; font-size: 15px; }
+  #loginWelcomeToast .welcome-visit { margin: 7px 0 0; color: #64766f; font-size: 13px; }
+  #loginWelcomeToast .welcome-close { grid-column: 3; grid-row: 1; border: 0; border-radius: 50%; width: 32px; height: 32px; padding: 0; background: #f1f6f3; color: #45665a; font-size: 23px; line-height: 1; cursor: pointer; }
+  #loginWelcomeToast .welcome-progress-track { grid-column: 1 / -1; grid-row: 2; height: 4px; margin: 3px -18px -22px; background: #e7f0eb; overflow: hidden; }
+  #loginWelcomeToast .welcome-progress { width: 100%; height: 100%; background: #548a68; transform-origin: right center; animation: welcomeProgress 10s linear forwards; }
+  @keyframes welcomeProgress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
   #loginWelcomeToast.is-visible { opacity: 1; visibility: visible; transform: translate(50%, 0); }
+  @media (max-width: 480px) {
+    #loginWelcomeToast { padding: 16px 13px 19px; gap: 8px; border-radius: 16px; font-size: 15px; }
+    #loginWelcomeToast .welcome-olive { width: 30px; height: 30px; }
+    #loginWelcomeToast .welcome-title { font-size: 17px; }
+    #loginWelcomeToast .welcome-name { font-size: 15px; }
+    #loginWelcomeToast .welcome-wish { font-size: 14px; }
+    #loginWelcomeToast .welcome-visit { font-size: 12px; }
+    #loginWelcomeToast .welcome-progress-track { margin: 3px -13px -19px; }
+  }
 
 </style>
 </head>
@@ -727,13 +744,28 @@ function showLoginWelcome(name, room, nationalId) {
     previousVisit = '';
   }
 
-  const greeting = previousVisit
-    ? `أهلًا وسهلًا ${name || ''} — غرفة ${room || ''}. نتمنى لك يومًا موفقًا. آخر زيارة لك: ${previousVisit}`
-    : `أهلًا وسهلًا ${name || ''} — غرفة ${room || ''}. نتمنى لك يومًا موفقًا. هذه أول زيارة مسجلة على هذا الجهاز.`;
   toast.replaceChildren();
+  const olive = document.createElement('div');
+  olive.className = 'welcome-olive';
+  olive.setAttribute('aria-hidden', 'true');
+  olive.innerHTML = '<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9 55C24 45 38 29 55 9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M18 48C10 46 7 40 8 34C15 34 20 38 20 44M27 39C27 31 32 26 39 25C40 32 36 38 30 41M37 28C30 25 28 19 30 13C37 15 41 20 40 26M45 19C45 12 50 8 56 7C57 13 54 18 48 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="47" r="2.6" fill="#9caa62"/><circle cx="34" cy="34" r="2.6" fill="#9caa62"/><circle cx="47" cy="20" r="2.6" fill="#9caa62"/></svg>';
+
   const message = document.createElement('div');
   message.className = 'welcome-message';
-  message.textContent = greeting;
+  const title = document.createElement('p');
+  title.className = 'welcome-title';
+  title.textContent = 'أهلًا وسهلًا بك';
+  const nameLine = document.createElement('p');
+  nameLine.className = 'welcome-name';
+  nameLine.textContent = [name ? `أ. ${name}` : '', room ? `غرفة ${room}` : ''].filter(Boolean).join(' • ');
+  const wish = document.createElement('p');
+  wish.className = 'welcome-wish';
+  wish.textContent = 'نتمنى لك يومًا موفقًا';
+  const visit = document.createElement('p');
+  visit.className = 'welcome-visit';
+  visit.textContent = previousVisit ? `آخر زيارة: ${previousVisit}` : 'أول زيارة مسجلة على هذا الجهاز';
+  message.append(title, nameLine, wish, visit);
+
   const closeButton = document.createElement('button');
   closeButton.className = 'welcome-close';
   closeButton.type = 'button';
@@ -744,7 +776,15 @@ function showLoginWelcome(name, room, nationalId) {
     clearTimeout(window.loginWelcomeTimer);
     toast.classList.remove('is-visible');
   });
-  toast.append(message, closeButton);
+
+  const progressTrack = document.createElement('div');
+  progressTrack.className = 'welcome-progress-track';
+  progressTrack.setAttribute('aria-hidden', 'true');
+  const progress = document.createElement('div');
+  progress.className = 'welcome-progress';
+  progressTrack.appendChild(progress);
+
+  toast.append(olive, message, closeButton, progressTrack);
   toast.classList.add('is-visible');
   clearTimeout(window.loginWelcomeTimer);
   window.loginWelcomeTimer = setTimeout(() => toast.classList.remove('is-visible'), 10000);
