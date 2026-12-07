@@ -141,6 +141,35 @@
     padding: 12px 18px; border-top: 1px solid #e1e8e6; background: #fff;
   }
 
+  /* 📷 الكاميرا المدمجة (تصوير حتى 5 صور من غير ما تقفل الكاميرا) */
+  .camera-overlay { z-index: 100000; background: rgba(0, 0, 0, 0.92); padding: 0; }
+  .camera-modal { background: #0e1412; width: 100%; max-width: 640px; height: 100%; max-height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  @media (min-width: 700px) {
+    .camera-overlay { padding: 16px; }
+    .camera-modal { height: auto; max-height: 92vh; border-radius: 16px; box-shadow: 0 14px 40px rgba(0,0,0,0.5); }
+  }
+  .camera-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; color: #fff; font-weight: 600; font-size: 15px; background: #111; }
+  .camera-header .close-modal-btn { color: #fff !important; }
+  .camera-stage { position: relative; flex: 1; min-height: 220px; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #cameraVideo { width: 100%; height: 100%; object-fit: cover; background: #000; display: block; }
+  .camera-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #ffb3b3; background: rgba(0,0,0,0.88); padding: 24px; font-size: 15px; line-height: 1.9; }
+  .camera-shots { display: flex; gap: 8px; padding: 10px 12px; background: #111; overflow-x: auto; min-height: 76px; align-items: center; }
+  .camera-shots:empty::before { content: 'الصور الملتقطة هتظهر هنا — اضغط 📸'; color: #7f8c8d; font-size: 13px; padding: 0 4px; }
+  .camera-shot { position: relative; flex: 0 0 auto; width: 58px; height: 58px; border-radius: 8px; overflow: hidden; border: 2px solid #2a3d37; }
+  .camera-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .camera-shot button, .camera-thumb button {
+    position: absolute; top: 2px; left: 2px; width: 20px !important; height: 20px !important; min-width: 0 !important;
+    margin: 0 !important; padding: 0 !important; border-radius: 50% !important; background: #e74c3c !important;
+    color: #fff !important; font-size: 11px !important; line-height: 1 !important; display: flex !important;
+    align-items: center !important; justify-content: center !important; box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  }
+  .camera-actions { display: flex; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #111; }
+  .camera-actions button { margin-top: 0; flex: 1; }
+  #cameraModalStatus { margin: 0; border-radius: 0; }
+  .camera-thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .camera-thumb { position: relative; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; border: 1.5px solid #cfe0da; }
+  .camera-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
   @media (max-width: 650px) {
     .search-patient-bar { flex-direction: column; align-items: stretch; gap: 8px; }
     .btn-search-patient { width: 100% !important; margin-top: 4px !important; padding: 14px !important; font-size: 16px !important; }
@@ -270,9 +299,10 @@
     </select>
     <label>التاريخ</label><input type="date" id="date">
     
-    <label id="filesLabel">المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حتى 100MB لكل ملف)</span></label>
+    <label id="filesLabel">📎 المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(ملف أو صورة من الجهاز — حتى 100MB لكل ملف)</span></label>
     <input type="file" id="files" accept="image/*,application/pdf" multiple>
-    <button type="button" class="secondary" onclick="capturePhoto()">📷 تصوير صورة (<span id="capturedPhotoCount">0</span>/5)</button>
+    <button type="button" class="secondary" onclick="openCamera()">📷 التصوير بالكاميرا (<span id="capturedPhotoCount">0</span>/5)</button>
+    <div id="capturedPhotosPreview" class="camera-thumbs hidden" aria-live="polite"></div>
     <input type="file" id="cameraCapture" accept="image/*" capture="environment" class="hidden" onchange="handleCameraCapture(event)">
     <div id="cameraCaptureStatus" class="status info hidden" aria-live="polite"></div>
     
@@ -1668,7 +1698,7 @@ function addNewSessionForClient(caseId, clientName) {
   clearCapturedPhotos();
   document.getElementById('date').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
   
-  document.getElementById('filesLabel').innerHTML = 'المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حتى 100MB لكل ملف)</span>';
+  document.getElementById('filesLabel').innerHTML = '📎 المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(ملف أو صورة من الجهاز — حتى 100MB لكل ملف)</span>';
   document.getElementById('formTitle').innerHTML = `📝 إضافة جلسة للعميل: <br><span style="color:var(--p); font-size:16px;">${clientName} (كود الملف: ${caseId})</span>`;
   document.getElementById('saveCaseBtn').textContent = '💾 حفظ الجلسة الجديدة';
   document.getElementById('cancelEditBtn').classList.remove('hidden');
@@ -1711,7 +1741,7 @@ function editCase(caseId, rowIndex) {
   document.getElementById('editRowIndex').value = s.rowIndex;
   document.getElementById('editMode').value = 'true';
   
-  document.getElementById('filesLabel').innerHTML = 'المرفقات <span style="color:#7f8c8d; font-size:13px;">(اختياري - اتركه فارغاً للاحتفاظ بالمرفقات القديمة)</span>';
+  document.getElementById('filesLabel').innerHTML = '📎 المرفقات <span style="color:#7f8c8d; font-size:13px;">(اختياري - اتركه فارغاً للاحتفاظ بالمرفقات القديمة)</span>';
   document.getElementById('files').value = '';
   clearCapturedPhotos();
   
@@ -1729,37 +1759,215 @@ function editCase(caseId, rowIndex) {
 }
 
 const MAX_CAPTURED_PHOTOS = 5;
+let cameraStream = null;
+let cameraFacing = 'environment';
+let cameraShotBusy = false;
 
+/* حالة رسائل الكاميرا (في الفورم وجوه نافذة الكاميرا) */
 function updateCameraCaptureStatus(message, kind = 'info') {
-  document.getElementById('capturedPhotoCount').textContent = String(capturedPhotos.length);
+  const countEl = document.getElementById('capturedPhotoCount');
+  if (countEl) countEl.textContent = String(capturedPhotos.length);
+  const modalCountEl = document.getElementById('cameraShotsCount');
+  if (modalCountEl) modalCountEl.textContent = String(capturedPhotos.length);
+
   const status = document.getElementById('cameraCaptureStatus');
-  if (message) {
-    status.className = `status ${kind}`;
-    status.textContent = message;
-    status.classList.remove('hidden');
-  } else if (capturedPhotos.length) {
-    status.className = 'status info';
-    status.textContent = `تم التقاط ${capturedPhotos.length} من ${MAX_CAPTURED_PHOTOS} صور`;
-    status.classList.remove('hidden');
-  } else {
-    status.classList.add('hidden');
-    status.textContent = '';
+  if (status) {
+    if (message) {
+      status.className = `status ${kind}`;
+      status.textContent = message;
+      status.classList.remove('hidden');
+    } else if (capturedPhotos.length) {
+      status.className = 'status info';
+      status.textContent = `تم التقاط ${capturedPhotos.length} من ${MAX_CAPTURED_PHOTOS} صور — تقدر تحذف أي صورة من المصغرات.`;
+      status.classList.remove('hidden');
+    } else {
+      status.classList.add('hidden');
+      status.textContent = '';
+    }
+  }
+
+  const bar = document.getElementById('cameraModalStatus');
+  if (bar) {
+    if (message) {
+      bar.className = `status ${kind}`;
+      bar.textContent = message;
+      bar.classList.remove('hidden');
+    } else {
+      bar.classList.add('hidden');
+      bar.textContent = '';
+    }
   }
 }
 
-function capturePhoto() {
-  if (capturedPhotos.length >= MAX_CAPTURED_PHOTOS) {
-    updateCameraCaptureStatus('وصلت للحد الأقصى: 5 صور بالكاميرا.', 'err');
+/* عرض مصغرات الصور الملتقطة + زرار حذف لكل صورة */
+function renderCapturedPhotos() {
+  const countEl = document.getElementById('capturedPhotoCount');
+  if (countEl) countEl.textContent = String(capturedPhotos.length);
+  const modalCountEl = document.getElementById('cameraShotsCount');
+  if (modalCountEl) modalCountEl.textContent = String(capturedPhotos.length);
+
+  const thumbsHtml = capturedPhotos.map((f, i) =>
+    `<div class="camera-thumb"><img src="${f._previewUrl || ''}" alt="صورة ${i + 1}">` +
+    `<button type="button" title="حذف الصورة" onclick="removeCapturedPhoto(${i})">✖</button></div>`
+  ).join('');
+
+  const thumbs = document.getElementById('capturedPhotosPreview');
+  if (thumbs) {
+    thumbs.innerHTML = thumbsHtml;
+    thumbs.classList.toggle('hidden', capturedPhotos.length === 0);
+  }
+
+  const strip = document.getElementById('cameraShotsStrip');
+  if (strip) strip.innerHTML = thumbsHtml;
+
+  const shootBtn = document.getElementById('cameraShootBtn');
+  if (shootBtn) {
+    const full = capturedPhotos.length >= MAX_CAPTURED_PHOTOS;
+    shootBtn.disabled = full;
+    shootBtn.textContent = full ? '✅ العدد اكتمل' : '📸 التقاط';
+  }
+  updateCameraCaptureStatus();
+}
+
+function removeCapturedPhoto(index) {
+  const file = capturedPhotos[index];
+  if (!file) return;
+  if (file._previewUrl) { try { URL.revokeObjectURL(file._previewUrl); } catch (e) {} }
+  capturedPhotos.splice(index, 1);
+  renderCapturedPhotos();
+  if (capturedPhotos.length < MAX_CAPTURED_PHOTOS) updateCameraCaptureStatus('تم حذف الصورة.', 'info');
+}
+
+/* فتح الكاميرا المدمجة؛ ولو المتصفح مش داعم أو مش HTTPS نرجع لكاميرا النظام */
+function openCamera() {
+  const modal = document.getElementById('cameraModal');
+  if (!modal) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    useDeviceCamera();
     return;
   }
-  document.getElementById('cameraCapture').click();
+  modal.classList.remove('hidden');
+  const errBox = document.getElementById('cameraError');
+  if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+  renderCapturedPhotos();
+  startCameraStream();
+}
+
+function capturePhoto() { openCamera(); }
+
+async function startCameraStream() {
+  stopCameraStream();
+  const video = document.getElementById('cameraVideo');
+  const errBox = document.getElementById('cameraError');
+  const fallbackBtn = document.getElementById('cameraFallbackBtn');
+  const shootBtn = document.getElementById('cameraShootBtn');
+
+  if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+  if (fallbackBtn) fallbackBtn.style.display = 'none';
+  if (shootBtn) shootBtn.style.display = 'flex';
+
+  try {
+    if (!window.isSecureContext || !navigator.mediaDevices) {
+      const e = new Error('insecure'); e.name = 'SecurityError'; throw e;
+    }
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: cameraFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    if (video) {
+      video.srcObject = cameraStream;
+      video.muted = true;
+      video.setAttribute('playsinline', '');
+      await video.play().catch(() => {});
+    }
+  } catch (err) {
+    const name = (err && err.name) || '';
+    let msg = 'تعذر تشغيل الكاميرا. جرّب كاميرا الجهاز من الزر تحت.';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      msg = 'تم رفض إذن الكاميرا. اسمح للموقع باستخدام الكاميرا من إعدادات المتصفح ثم أعد المحاولة.';
+    } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      msg = 'مفيش كاميرا متاحة على الجهاز ده. تقدر ترفع صورة من المرفقات.';
+    } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+      msg = 'الكاميرا مستخدمة بواسطة تطبيق تاني. اقفله أو اقفل التطبيقات اللي بتستخدم الكاميرا وحاول تاني.';
+    } else if (name === 'SecurityError') {
+      msg = 'تشغيل الكاميرا جوه التطبيق يحتاج الموقع يفتح على HTTPS. استخدم كاميرا الجهاز من الزر تحت.';
+    }
+    if (errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
+    if (fallbackBtn) fallbackBtn.style.display = 'flex';
+    if (shootBtn) shootBtn.style.display = 'none';
+    stopCameraStream();
+  }
+}
+
+function stopCameraStream() {
+  if (cameraStream) {
+    try { cameraStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    cameraStream = null;
+  }
+  const video = document.getElementById('cameraVideo');
+  if (video) {
+    try { video.pause(); } catch (e) {}
+    video.srcObject = null;
+  }
+}
+
+function closeCamera() {
+  stopCameraStream();
+  const modal = document.getElementById('cameraModal');
+  if (modal) modal.classList.add('hidden');
+  renderCapturedPhotos();
+}
+
+function useDeviceCamera() {
+  closeCamera();
+  const fallback = document.getElementById('cameraCapture');
+  if (fallback) fallback.click();
+}
+
+async function takeCameraShot() {
+  if (cameraShotBusy) return;
+  if (capturedPhotos.length >= MAX_CAPTURED_PHOTOS) {
+    updateCameraCaptureStatus('وصلت للحد الأقصى: 5 صور.', 'err');
+    return;
+  }
+  const video = document.getElementById('cameraVideo');
+  if (!video || !cameraStream || video.readyState < 2 || !video.videoWidth) {
+    updateCameraCaptureStatus('الكاميرا لسه بتجهز... استنى لحظة وحاول تاني.', 'err');
+    return;
+  }
+  cameraShotBusy = true;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+    if (!blob) throw new Error('toBlob');
+    const file = new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    file._previewUrl = URL.createObjectURL(file);
+    capturedPhotos.push(file);
+    renderCapturedPhotos();
+    if (capturedPhotos.length >= MAX_CAPTURED_PHOTOS) {
+      updateCameraCaptureStatus('تم التقاط 5 صور (الحد الأقصى).', 'ok');
+    } else {
+      updateCameraCaptureStatus(`تم التقاط صورة (${capturedPhotos.length}/${MAX_CAPTURED_PHOTOS}).`, 'ok');
+    }
+    if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+  } catch (e) {
+    updateCameraCaptureStatus('تعذر التقاط الصورة، حاول تاني.', 'err');
+  } finally {
+    cameraShotBusy = false;
+  }
 }
 
 function handleCameraCapture(event) {
   const picked = Array.from(event.target.files || []);
   const available = MAX_CAPTURED_PHOTOS - capturedPhotos.length;
   const images = picked.filter(file => file.type.startsWith('image/'));
-  capturedPhotos.push(...images.slice(0, available));
+  images.slice(0, available).forEach(file => {
+    file._previewUrl = URL.createObjectURL(file);
+    capturedPhotos.push(file);
+  });
   if (images.length > available) {
     updateCameraCaptureStatus('تم الاحتفاظ بأول 5 صور فقط.', 'err');
   } else if (images.length) {
@@ -1767,14 +1975,28 @@ function handleCameraCapture(event) {
   } else if (picked.length) {
     updateCameraCaptureStatus('الرجاء اختيار صورة من الكاميرا.', 'err');
   }
+  renderCapturedPhotos();
   event.target.value = '';
 }
 
 function clearCapturedPhotos() {
+  capturedPhotos.forEach(file => {
+    if (file && file._previewUrl) { try { URL.revokeObjectURL(file._previewUrl); } catch (e) {} }
+  });
   capturedPhotos = [];
-  document.getElementById('cameraCapture').value = '';
-  updateCameraCaptureStatus();
+  const fallback = document.getElementById('cameraCapture');
+  if (fallback) fallback.value = '';
+  renderCapturedPhotos();
 }
+
+/* وقف الكاميرا لما التطبيق يروح للخلفية، وإعادة تشغيلها لما يرجع */
+document.addEventListener('visibilitychange', () => {
+  const modal = document.getElementById('cameraModal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  if (document.hidden) stopCameraStream();
+  else startCameraStream();
+});
+window.addEventListener('pagehide', stopCameraStream);
 function cancelEdit() {
   document.getElementById('formTitle').textContent = '📝 جلسة جديدة';
   document.getElementById('saveCaseBtn').textContent = '💾 حفظ';
@@ -1787,7 +2009,7 @@ function cancelEdit() {
   document.getElementById('service').value = '';
   document.getElementById('files').value = '';
   clearCapturedPhotos();
-  document.getElementById('filesLabel').innerHTML = 'المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(حتى 100MB لكل ملف)</span>';
+  document.getElementById('filesLabel').innerHTML = '📎 المرفقات <span style="color:#c0392b;">*إجباري</span> <span style="color:#7f8c8d; font-size:13px;">(ملف أو صورة من الجهاز — حتى 100MB لكل ملف)</span>';
   document.getElementById('existingCaseId').value = '';
   document.getElementById('editRowIndex').value = '';
   document.getElementById('editMode').value = 'false';
@@ -2013,6 +2235,27 @@ window.onload = () => {
   }
 };
 </script>
+
+<!-- نافذة الكاميرا المدمجة: تصوير حتى 5 صور مع معاينة وحذف -->
+<div id="cameraModal" class="modal-overlay camera-overlay hidden" onclick="if(event.target === this) closeCamera()">
+  <div class="camera-modal">
+    <div class="camera-header">
+      <span>📷 التصوير بالكاميرا (<span id="cameraShotsCount">0</span>/5)</span>
+      <button type="button" class="close-modal-btn" onclick="closeCamera()">✖</button>
+    </div>
+    <div class="camera-stage">
+      <video id="cameraVideo" playsinline autoplay muted></video>
+      <div id="cameraError" class="camera-error hidden"></div>
+    </div>
+    <div id="cameraShotsStrip" class="camera-shots"></div>
+    <div id="cameraModalStatus" class="status info hidden" aria-live="polite"></div>
+    <div class="camera-actions">
+      <button type="button" id="cameraShootBtn" onclick="takeCameraShot()">📸 التقاط</button>
+      <button type="button" class="secondary" id="cameraFallbackBtn" style="display:none;" onclick="useDeviceCamera()">📱 كاميرا الجهاز</button>
+      <button type="button" class="secondary" onclick="closeCamera()">✅ تم</button>
+    </div>
+  </div>
+</div>
 
 <!-- نافذة منبثقة لمعاينة المرفق بدون 500 Server Error -->
 <div id="attachmentModal" class="modal-overlay hidden" onclick="if(event.target === this) closeAttachmentModal()">
