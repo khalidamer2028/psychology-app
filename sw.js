@@ -1,4 +1,4 @@
-const CACHE_NAME = 'psy-gharbia-v1';
+const CACHE_NAME = 'psy-gharbia-v2';
 const APP_SHELL = [
   './',
   './index.html',
