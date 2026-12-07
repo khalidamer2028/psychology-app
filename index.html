@@ -336,7 +336,7 @@
       </div>
 
       <div class="row" style="margin-bottom:15px;">
-        <button class="secondary" onclick="printGeneralStats()">📄 إنشاء PDF للإحصائيات</button>
+        <button class="secondary" onclick="printGeneralStats()">🖨️ طباعة / حفظ PDF للإحصائيات</button>
         <button class="secondary" onclick="exportStatsToExcelXlsx('generalStatsTable', 'الإحصائيات_العامة')">📊 تصدير Excel</button>
         <button class="danger" onclick="deleteAllCases()">🗑️ حذف كل الحالات</button>
       </div>
@@ -346,7 +346,7 @@
     <div class="card">
       <h3>👨 إحصائيات الأخصائيين</h3>
       <div class="row" style="margin-bottom:15px;">
-        <button class="secondary" onclick="printGuideStats()">📄 إنشاء PDF لإحصائيات الأخصائيين</button>
+        <button class="secondary" onclick="printGuideStats()">🖨️ طباعة / حفظ PDF للأخصائيين</button>
         <button class="secondary" onclick="exportStatsToExcelXlsx('guideStatsTable', 'إحصائيات_الأخصائيين')">📊 تصدير Excel</button>
       </div>
       <div id="guideStatsTable"></div>
@@ -1306,8 +1306,8 @@ function printGeneralStats() {
     </div>
     ${tableHtml}
   `;
-  const title = 'تقرير_الإحصائيات_العامة';
-  exportReportToPdfMobile(title, content);
+  const title = 'تقرير الإحصائيات العامة';
+  printHtmlDesktop(title, content);
 }
 
 function printGuideStats() { 
@@ -1322,8 +1322,8 @@ function printGuideStats() {
     </div>
     ${tableHtml}
   `;
-  const title = 'تقرير_إحصائيات_الأخصائيين';
-  exportReportToPdfMobile(title, content);
+  const title = 'تقرير إحصائيات الأخصائيين';
+  printHtmlDesktop(title, content);
 }
 
 function printSingleClientReport(caseId) {
