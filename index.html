@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
@@ -152,7 +153,9 @@
     #myCasesCard > div:first-child button { width: 100% !important; }
   }
 
-  #loginWelcomeToast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 50%; transform: translate(50%, -18px); z-index: 10000; max-width: calc(100vw - 32px); padding: 14px 22px; border-radius: 14px; color: #fff; background: #176b55; box-shadow: 0 8px 28px rgba(0,0,0,.22); font-weight: 700; font-size: 17px; text-align: center; opacity: 0; visibility: hidden; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
+  #loginWelcomeToast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 50%; transform: translate(50%, -18px); z-index: 10000; width: max-content; max-width: calc(100vw - 32px); padding: 12px 14px; border-radius: 14px; color: #fff; background: #176b55; box-shadow: 0 8px 28px rgba(0,0,0,.22); font-weight: 700; font-size: 16px; text-align: right; display: flex; align-items: flex-start; gap: 12px; opacity: 0; visibility: hidden; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
+  #loginWelcomeToast .welcome-message { line-height: 1.7; }
+  #loginWelcomeToast .welcome-close { flex: 0 0 auto; border: 0; padding: 0 4px; background: transparent; color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
   #loginWelcomeToast.is-visible { opacity: 1; visibility: visible; transform: translate(50%, 0); }
 
 </style>
@@ -316,7 +319,8 @@
       </div>
 
       <div class="row" style="margin-bottom:15px;">
-        <button class="secondary" onclick="printGeneralStats()">🖨️ طباعة الإحصائيات</button>
+        <button class="secondary" onclick="printGeneralStats()">📄 إنشاء PDF للإحصائيات</button>
+        <button class="secondary" onclick="exportStatsToExcelXlsx('generalStatsTable', 'الإحصائيات_العامة')">📊 تصدير Excel</button>
         <button class="danger" onclick="deleteAllCases()">🗑️ حذف كل الحالات</button>
       </div>
       <div id="generalStatsTable"></div>
@@ -324,7 +328,10 @@
 
     <div class="card">
       <h3>👨 إحصائيات الأخصائيين</h3>
-      <button class="secondary" onclick="printGuideStats()" style="margin-bottom:15px;">🖨️ طباعة إحصائيات الأخصائيين</button>
+      <div class="row" style="margin-bottom:15px;">
+        <button class="secondary" onclick="printGuideStats()">📄 إنشاء PDF لإحصائيات الأخصائيين</button>
+        <button class="secondary" onclick="exportStatsToExcelXlsx('guideStatsTable', 'إحصائيات_الأخصائيين')">📊 تصدير Excel</button>
+      </div>
       <div id="guideStatsTable"></div>
     </div>
 
@@ -692,18 +699,59 @@ async function createPassword() {
   }
 }
 
-function showLoginWelcome(name) {
+function showLoginWelcome(name, room, nationalId) {
   let toast = document.getElementById('loginWelcomeToast');
-  if (!toast) { toast = document.createElement('div'); toast.id = 'loginWelcomeToast'; toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite'); document.body.appendChild(toast); }
-  toast.textContent = `مرحبًا بك أ. ${name || ''}`;
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'loginWelcomeToast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toast);
+  }
+
+  const now = new Date();
+  const visitKey = 'psy_last_visit_v1_' + String(nationalId || 'unknown');
+  let previousVisit = '';
+  try {
+    const storedVisit = localStorage.getItem(visitKey);
+    if (storedVisit) {
+      const parsedVisit = new Date(storedVisit);
+      if (!Number.isNaN(parsedVisit.getTime())) {
+        previousVisit = new Intl.DateTimeFormat('ar-EG', {
+          dateStyle: 'full', timeStyle: 'short', timeZone: 'Africa/Cairo'
+        }).format(parsedVisit);
+      }
+    }
+    localStorage.setItem(visitKey, now.toISOString());
+  } catch (err) {
+    previousVisit = '';
+  }
+
+  const greeting = previousVisit
+    ? `أهلًا وسهلًا ${name || ''} — غرفة ${room || ''}. نتمنى لك يومًا موفقًا. آخر زيارة لك: ${previousVisit}`
+    : `أهلًا وسهلًا ${name || ''} — غرفة ${room || ''}. نتمنى لك يومًا موفقًا. هذه أول زيارة مسجلة على هذا الجهاز.`;
+  toast.replaceChildren();
+  const message = document.createElement('div');
+  message.className = 'welcome-message';
+  message.textContent = greeting;
+  const closeButton = document.createElement('button');
+  closeButton.className = 'welcome-close';
+  closeButton.type = 'button';
+  closeButton.setAttribute('aria-label', 'إغلاق رسالة الترحيب');
+  closeButton.title = 'إغلاق';
+  closeButton.textContent = '×';
+  closeButton.addEventListener('click', () => {
+    clearTimeout(window.loginWelcomeTimer);
+    toast.classList.remove('is-visible');
+  });
+  toast.append(message, closeButton);
   toast.classList.add('is-visible');
   clearTimeout(window.loginWelcomeTimer);
   window.loginWelcomeTimer = setTimeout(() => toast.classList.remove('is-visible'), 10000);
 }
-
 function startUserSession() {
   showScreen('guideMode');
-  showLoginWelcome(currentUser && currentUser.name);
+  showLoginWelcome(currentUser && currentUser.name, currentUser && currentUser.room, currentUser && currentUser.nationalId);
   document.getElementById('guideNameLabel').innerHTML = `${currentUser.room} — <b>${currentUser.name}</b>`;
   document.getElementById('guideInfoText').innerHTML = `<b>الغرفة:</b> ${currentUser.room}<br><b>الأخصائي:</b> ${currentUser.name}<br><b>الرقم القومي:</b> ${currentUser.nationalId}`;
   document.getElementById('guideSavedCard').classList.remove('hidden');
@@ -1162,6 +1210,23 @@ async function exportClientReportWithAttachments(filename, htmlContent, clientSe
   }
 }
 
+function exportStatsToExcelXlsx(tableId, filename) {
+  const tableHost = document.getElementById(tableId);
+  const table = tableHost && tableHost.querySelector('table');
+  if (!table || !table.rows.length) { alert('لا توجد إحصائيات للتصدير'); return; }
+  if (!window.XLSX) { alert('تعذر تحميل مكتبة إنشاء Excel. تحقق من اتصال الإنترنت ثم أعد المحاولة.'); return; }
+
+  // Export visible table text as plain strings to preserve Arabic and avoid formulas.
+  const rows = Array.from(table.rows, row =>
+    Array.from(row.cells, cell => String(cell.innerText || cell.textContent || '').replace(/[\r\n]+/g, ' ').trim())
+  );
+  const worksheet = XLSX.utils.aoa_to_sheet(rows);
+  worksheet['!cols'] = rows[0].map((_, index) => ({ wch: Math.min(36, Math.max(14, ...rows.map(row => (row[index] || '').length + 2))) }));
+  const workbook = XLSX.utils.book_new();
+  workbook.Workbook = { Views: [{ RTL: true }] };
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'الإحصائيات');
+  XLSX.writeFile(workbook, filename + '.xlsx', { compression: true });
+}
 function printGeneralStats() { 
   const tableHtml = document.getElementById('generalStatsTable').innerHTML; 
   const summaryText = document.getElementById('filterSummaryText').textContent;
@@ -1175,11 +1240,7 @@ function printGeneralStats() {
     ${tableHtml}
   `;
   const title = 'تقرير_الإحصائيات_العامة';
-  if (isMobileDevice()) {
-    exportReportToPdfMobile(title, content);
-  } else {
-    printHtmlDesktop(title, content);
-  }
+  exportReportToPdfMobile(title, content);
 }
 
 function printGuideStats() { 
@@ -1195,11 +1256,7 @@ function printGuideStats() {
     ${tableHtml}
   `;
   const title = 'تقرير_إحصائيات_الأخصائيين';
-  if (isMobileDevice()) {
-    exportReportToPdfMobile(title, content);
-  } else {
-    printHtmlDesktop(title, content);
-  }
+  exportReportToPdfMobile(title, content);
 }
 
 function printSingleClientReport(caseId) {
