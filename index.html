@@ -513,83 +513,46 @@ async function renderAttachmentPdfPreview(file, host, token) {
   window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const pdf = await window.pdfjsLib.getDocument({ data: file.bytes }).promise;
   if (token !== activeAttachmentPreviewToken) return;
-
   let pageNumber = 1;
-  let zoomFactor = 1;
   const toolbar = document.createElement('div');
-  toolbar.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; width:100%; margin-bottom:10px;';
+  toolbar.style.cssText = 'display:flex; align-items:center; justify-content:center; gap:12px; width:100%; margin-bottom:10px;';
   const previous = document.createElement('button');
-  previous.type = 'button';
-  previous.className = 'secondary small';
-  previous.textContent = 'السابق';
+  previous.type = 'button'; previous.className = 'secondary small'; previous.textContent = 'السابق';
   const pageLabel = document.createElement('span');
-  pageLabel.style.cssText = 'font-weight:bold; color:#2c3e50; min-width:94px; text-align:center;';
-  const zoomOut = document.createElement('button');
-  zoomOut.type = 'button';
-  zoomOut.className = 'secondary small';
-  zoomOut.textContent = '−';
-  zoomOut.setAttribute('aria-label', 'تصغير المعاينة');
-  const zoomLabel = document.createElement('span');
-  zoomLabel.style.cssText = 'min-width:44px; text-align:center; color:#2c3e50; font-weight:bold;';
-  const zoomIn = document.createElement('button');
-  zoomIn.type = 'button';
-  zoomIn.className = 'secondary small';
-  zoomIn.textContent = '+';
-  zoomIn.setAttribute('aria-label', 'تكبير المعاينة');
+  pageLabel.style.cssText = 'font-weight:bold; color:#2c3e50;';
   const next = document.createElement('button');
-  next.type = 'button';
-  next.className = 'secondary small';
-  next.textContent = 'التالي';
-  toolbar.append(previous, pageLabel, next, zoomOut, zoomLabel, zoomIn);
-
+  next.type = 'button'; next.className = 'secondary small'; next.textContent = 'التالي';
+  toolbar.append(previous, pageLabel, next);
   const canvas = document.createElement('canvas');
   canvas.style.cssText = 'display:block; max-width:100%; height:auto; margin:0 auto; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.15);';
   const wrapper = document.createElement('div');
   wrapper.style.cssText = 'width:100%; height:100%; overflow:auto; text-align:center;';
-  wrapper.appendChild(toolbar);
-  wrapper.appendChild(canvas);
+  wrapper.append(toolbar, canvas);
   host.replaceChildren(wrapper);
-
   async function renderPage() {
     if (token !== activeAttachmentPreviewToken) return;
-    if (activeAttachmentRenderTask) {
-      try { activeAttachmentRenderTask.cancel(); } catch (e) {}
-      activeAttachmentRenderTask = null;
-    }
+    if (activeAttachmentRenderTask) { try { activeAttachmentRenderTask.cancel(); } catch (e) {} activeAttachmentRenderTask = null; }
     const page = await pdf.getPage(pageNumber);
     if (token !== activeAttachmentPreviewToken) return;
     const baseViewport = page.getViewport({ scale: 1 });
     const availableWidth = Math.max(260, Math.min(host.clientWidth - 36, 900));
-    const fitScale = Math.min(1.5, availableWidth / baseViewport.width);
-    const scale = fitScale * zoomFactor;
+    const scale = Math.min(1.5, availableWidth / baseViewport.width);
     const viewport = page.getViewport({ scale });
-    const outputScale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    const context = canvas.getContext('2d', { alpha: false });
-    canvas.width = Math.floor(viewport.width * outputScale);
-    canvas.height = Math.floor(viewport.height * outputScale);
+    const context = canvas.getContext('2d');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
     canvas.style.width = `${Math.floor(viewport.width)}px`;
     canvas.style.height = `${Math.floor(viewport.height)}px`;
-    canvas.style.maxWidth = 'none';
     pageLabel.textContent = `صفحة ${pageNumber} من ${pdf.numPages}`;
-    zoomLabel.textContent = `${Math.round(zoomFactor * 100)}٪`;
-    zoomOut.disabled = zoomFactor <= 1;
-    zoomIn.disabled = zoomFactor >= 2.5;
     previous.disabled = pageNumber <= 1;
     next.disabled = pageNumber >= pdf.numPages;
-    activeAttachmentRenderTask = page.render({
-      canvasContext: context, viewport,
-      transform: outputScale === 1 ? null : [outputScale, 0, 0, outputScale, 0, 0]
-    });
+    activeAttachmentRenderTask = page.render({ canvasContext: context, viewport });
     try { await activeAttachmentRenderTask.promise; } finally { activeAttachmentRenderTask = null; }
   }
-
   previous.onclick = async () => { if (pageNumber > 1) { pageNumber--; await renderPage(); } };
   next.onclick = async () => { if (pageNumber < pdf.numPages) { pageNumber++; await renderPage(); } };
-  zoomOut.onclick = async () => { if (zoomFactor > 1) { zoomFactor = Math.max(1, Number((zoomFactor - 0.25).toFixed(2))); await renderPage(); } };
-  zoomIn.onclick = async () => { if (zoomFactor < 2.5) { zoomFactor = Math.min(2.5, Number((zoomFactor + 0.25).toFixed(2))); await renderPage(); } };
   await renderPage();
 }
-
 async function openAttachmentModal(rawUrl, title, caseId, nationalId) {
   const modal = document.getElementById('attachmentModal');
   const modalBody = document.getElementById('modalBody');
@@ -1118,20 +1081,7 @@ function getReportPdfOptions(filename) {
     margin: [10, 10, 10, 10],
     filename: `${filename}.pdf`,
     image: { type: 'jpeg', quality: 0.95 },
-    html2canvas: {
-      scale: 1.25, useCORS: true, logging: false, scrollY: 0,
-      onclone: clonedDocument => {
-        const clonedContent = clonedDocument.getElementById('reportPdfRenderContent');
-        if (clonedContent) {
-          clonedContent.style.position = 'static';
-          clonedContent.style.left = 'auto';
-          clonedContent.style.top = 'auto';
-          clonedContent.style.opacity = '1';
-          clonedContent.style.zIndex = 'auto';
-          clonedContent.style.transform = 'none';
-        }
-      }
-    },
+    html2canvas: { scale: 1.25, useCORS: true, logging: false, scrollY: 0 },
     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
     pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.client-info-box', '.signature'] }
   };
@@ -1139,9 +1089,12 @@ function getReportPdfOptions(filename) {
 
 async function createReportPdfBlob(filename, htmlContent) {
   if (!window.html2pdf) throw new Error('مكتبة إنشاء PDF غير متاحة.');
+  const renderCover = document.createElement('div');
+  renderCover.style.cssText = 'position:fixed; inset:0; z-index:1000001; display:flex; align-items:center; justify-content:center; background:#fff;';
+  renderCover.innerHTML = '<div style="padding:18px 24px;border-radius:14px;background:#f4f8f6;color:#176b55;font:700 17px Tajawal,sans-serif;box-shadow:0 5px 24px rgba(0,0,0,.12)">⏳ جاري تجهيز ملف PDF...</div>';
+  document.body.appendChild(renderCover);
   const container = document.createElement('div');
-  container.id = 'reportPdfRenderContent';
-  container.style.cssText = 'direction:rtl; font-family:"Tajawal",sans-serif; padding:10px; color:#2c3e50; background:#fff; width:718px; position:fixed; left:0; top:0; opacity:0; z-index:-1; pointer-events:none;';
+  container.style.cssText = 'direction:rtl; font-family:"Tajawal",sans-serif; padding:10px; color:#2c3e50; background:#fff; width:718px; position:fixed; left:0; top:0; z-index:1000000; pointer-events:none;';
   container.innerHTML = htmlContent;
   document.body.appendChild(container);
   try {
@@ -1149,6 +1102,7 @@ async function createReportPdfBlob(filename, htmlContent) {
     return await html2pdf().set(getReportPdfOptions(filename)).from(container).outputPdf('blob');
   } finally {
     container.remove();
+    renderCover.remove();
   }
 }
 
