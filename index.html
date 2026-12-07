@@ -572,30 +572,18 @@ async function openAttachmentModal(rawUrl, title, caseId, nationalId) {
   pushHistoryState({ type: 'modal', name: 'attachment' });
 
   try {
-    if (!fileId || !caseId || !nationalId) throw new Error('بيانات ربط المرفق بالحالة غير متاحة.');
-    const file = await fetchAttachmentBytes(caseId, rawUrl, null, nationalId);
-    if (token !== activeAttachmentPreviewToken) return;
-    const mime = String(file.mimeType || '').toLowerCase().split(';')[0].trim();
-
-    if (mime.startsWith('image/')) {
-      activeAttachmentObjectUrl = URL.createObjectURL(new Blob([file.bytes], { type: mime }));
-      const image = document.createElement('img');
-      image.src = activeAttachmentObjectUrl;
-      image.alt = title || 'مرفق';
-      image.style.cssText = 'max-width:100%; max-height:78vh; object-fit:contain;';
-      modalBody.replaceChildren(image);
-    } else if (mime === 'application/pdf' || /\.pdf$/i.test(file.fileName)) {
-      await renderAttachmentPdfPreview(file, modalBody, token);
-    } else {
-      throw new Error('نوع الملف لا يدعم المعاينة داخل التطبيق.');
-    }
+    if (!fileId) throw new Error('رابط المرفق غير صالح.');
+    const frame = document.createElement('iframe');
+    frame.title = title || 'معاينة المرفق في Google Drive';
+    frame.src = getDrivePreviewUrl(rawUrl);
+    frame.setAttribute('allow', 'fullscreen');
+    frame.setAttribute('allowfullscreen', '');
+    frame.style.cssText = 'display:block; width:100%; height:74vh; min-height:360px; border:0; background:#fff;';
+    if (token === activeAttachmentPreviewToken) modalBody.replaceChildren(frame);
   } catch (err) {
-    if (token === activeAttachmentPreviewToken) {
-      modalBody.textContent = `تعذر عرض المعاينة: ${err.message || 'خطأ غير معروف'}. يمكنك فتحها في Google Drive.`;
-    }
+    modalBody.textContent = `تعذر عرض المعاينة: ${err.message || 'خطأ غير معروف'}. يمكنك فتحها في Google Drive.`;
   }
 }
-
 function closeAttachmentModal(fromPop) {
   const modal = document.getElementById('attachmentModal');
   if (!modal || modal.classList.contains('hidden')) return;
