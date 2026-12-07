@@ -1082,7 +1082,7 @@ async function createReportPdfBlob(filename, htmlContent) {
   renderCover.innerHTML = '<div style="padding:18px 24px;border-radius:14px;background:#f4f8f6;color:#176b55;font:700 17px Tajawal,sans-serif;box-shadow:0 5px 24px rgba(0,0,0,.12)">⏳ جاري تجهيز ملف PDF...</div>';
   document.body.appendChild(renderCover);
   const container = document.createElement('div');
-  container.style.cssText = 'direction:rtl; font-family:"Tajawal",sans-serif; padding:10px; color:#2c3e50; background:#fff; width:718px; position:fixed; left:0; top:0; z-index:1000000; pointer-events:none;';
+  container.style.cssText = 'direction:rtl; font-family:"Tajawal",sans-serif; padding:10px; color:#2c3e50; background:#fff; width:718px; position:absolute; left:0; top:0; z-index:1000000; pointer-events:none;';
   container.innerHTML = htmlContent;
   document.body.appendChild(container);
   try {
@@ -1257,9 +1257,10 @@ async function exportClientReportWithAttachments(filename, htmlContent, clientSe
     }
 
     const finalBytes = await mergedPdf.save({ useObjectStreams: false });
-    downloadPdfBlob(new Blob([finalBytes], { type: 'application/pdf' }), filename);
-    toast.textContent = `✅ تم تجهيز التقرير و${attachments.length} مرفق في ملف PDF واحد.`;
-    setTimeout(() => { if (toast.isConnected) toast.remove(); }, 6000);
+    const finalBlob = new Blob([finalBytes], { type: 'application/pdf' });
+    if (!finalBlob.size) throw new Error('ملف PDF الناتج فارغ.');
+    if (toast.isConnected) toast.remove();
+    await openGeneratedPdfPreview(finalBlob, filename);
   } catch (err) {
     toast.textContent = `⚠️ لم يكتمل دمج المرفقات: ${err.message || 'خطأ غير معروف'}`;
   }
