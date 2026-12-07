@@ -153,9 +153,9 @@
     #myCasesCard > div:first-child button { width: 100% !important; }
   }
 
-  #loginWelcomeToast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 50%; transform: translate(50%, -18px); z-index: 10000; width: max-content; max-width: calc(100vw - 32px); padding: 12px 14px; border-radius: 14px; color: #fff; background: #176b55; box-shadow: 0 8px 28px rgba(0,0,0,.22); font-weight: 700; font-size: 16px; text-align: right; display: flex; align-items: flex-start; gap: 12px; opacity: 0; visibility: hidden; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
-  #loginWelcomeToast .welcome-message { line-height: 1.7; }
-  #loginWelcomeToast .welcome-close { flex: 0 0 auto; border: 0; padding: 0 4px; background: transparent; color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
+  #loginWelcomeToast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 50%; transform: translate(50%, -18px); z-index: 10000; width: min(560px, calc(100vw - 32px)); max-width: calc(100vw - 32px); box-sizing: border-box; padding: 14px 16px; border-radius: 14px; color: #fff; background: #176b55; box-shadow: 0 8px 28px rgba(0,0,0,.22); font-weight: 700; font-size: 16px; text-align: right; direction: rtl; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; opacity: 0; visibility: hidden; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
+  #loginWelcomeToast .welcome-message { min-width: 0; width: 100%; line-height: 1.7; overflow-wrap: break-word; }
+  #loginWelcomeToast .welcome-close { border: 0; padding: 0 4px; background: transparent; color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
   #loginWelcomeToast.is-visible { opacity: 1; visibility: visible; transform: translate(50%, 0); }
 
 </style>
