@@ -1,6 +1,6 @@
 {
-  "name": "الدعم النفسي بالغربية",
-  "short_name": "الدعم النفسي",
+  "name": "Psychological Support",
+  "short_name": "Psy Support",
   "description": "نظام تسجيل ومتابعة جلسات الدعم النفسي بالغربية",
   "start_url": "./index.html",
   "scope": "./",
